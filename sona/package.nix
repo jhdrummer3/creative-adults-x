@@ -19,7 +19,7 @@ in stdenv.mkDerivation {
   inherit version;
   src = if bundle != null then bundle else fetchurl {
     url = "https://github.com/jhdrummer3/creative-adults-x/releases/download/v${version}/CreativeAdultsX-Linux.tar.gz";
-    hash = "sha256-OBoDea4zSz5cffEvDxaWm/qXk3/jcOQ9Eg+TdzoMUGs=";
+    hash = "sha256-iUWdz7mIUVH8TNS+HAgMftq3ZcVxCmjr/VVcA9HmPL0=";
   };
   sourceRoot = ".";
   nativeBuildInputs = [ makeWrapper ];
