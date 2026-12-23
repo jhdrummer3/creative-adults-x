@@ -1,0 +1,35 @@
+// Creative Adults X: naughty party games for adults, all in one app.
+// Dirty Blanks (a filthy fill-in-the-blank card game), Brew Master Academy
+// (how wine, beer, whiskey and more are made), Bartender Rush, party games,
+// Adult Trivia, and the Velvet Room casino with tokens.
+// Players sign in; tokens, achievements and the daily goal are saved.
+// For Windows, Linux and Sona, and Android, made with NVGT.
+// Everything is spoken through the screen reader (NVDA, Linda or Orca,
+// TalkBack), with pictures, mouse and touch for people who can see.
+
+#pragma asset "sounds"
+#pragma asset "fonts"
+#pragma document "README.txt"
+
+#include "src/app.nvgt"
+
+void main() {
+	g_root = get_preferences_path("SonaGroop", "CreativeAdultsX");
+	if (!directory_exists(g_root)) directory_create(g_root);
+	load_everything();
+	g_screen.setup(show_window(APP_NAME));
+	g_screen.heading = APP_NAME;
+	touch_setup();
+	sfx("host");
+	say(APP_NAME + ". " + android_start_hint(), true);
+	wait(300);
+	if (age_check()) {
+		while (true) {
+			if (!sign_in()) break;
+			if (main_menu()) break;
+		}
+		save_progress();
+		roxy("Goodnight, you gorgeous degenerate. Come back soon.");
+		wait(2500);
+	}
+}

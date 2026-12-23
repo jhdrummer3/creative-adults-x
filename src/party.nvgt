@@ -1,0 +1,203 @@
+// The other party games: Never Have I Ever, Truth or Dare, Would You Rather,
+// Most Likely To, Spicy Dice, and Adult Trivia.
+// Card games go around the party in turn. Enter gives the next card, R reads
+// it again, Escape pauses. Anyone may skip any card, no questions asked.
+
+// Reads cards one after another. turns: say whose turn it is.
+void card_party(const string&in title, const string&in intro, const string[]&in deck, bool turns, uint color) {
+	default_players();
+	g_pic.reset(title, color);
+	g_game_stopped = false;
+	g_status = "";
+	sfx("game_start");
+	string t = intro + go_on_hint();
+	roxy(t);
+	if (!wait_enter(t)) {
+		g_pic.active = false;
+		return;
+	}
+	int[]@ order = deck_order(deck.length());
+	int turn = 0;
+	for (uint i = 0; ; i++) {
+		if (i >= order.length()) {
+			@order = deck_order(deck.length());
+			i = 0;
+			roxy("That's every card! Shuffling the deck.");
+			game_wait(1500);
+		}
+		string who = turns ? g_players[turn % g_players.length()] + ", " : "";
+		string card = deck[order[i]];
+		g_pic.card = card;
+		g_pic.lines = {turns ? g_players[turn % g_players.length()] + "'s turn" : "Card " + (i + 1), "Enter for the next card. Escape to pause."};
+		g_status = "Card " + (i + 1) + ".";
+		sfx("card_flip");
+		say(who + card, true);
+		count_up("party_card");
+		say_announcements();
+		turn++;
+		if (!wait_enter(who + card)) break;
+	}
+	g_pic.active = false;
+	g_status = "";
+}
+
+void truth_or_dare() {
+	default_players();
+	g_pic.reset("Truth or Dare", 0xD81B60);
+	g_game_stopped = false;
+	sfx("game_start");
+	string t = "Truth or Dare! Each player chooses: answer a naughty truth, or do a dirty dare. Anyone can skip, and may take a drink instead if you're playing that way." + go_on_hint();
+	roxy(t);
+	if (!wait_enter(t)) {
+		g_pic.active = false;
+		return;
+	}
+	int[]@ truths = deck_order(g_truths.length());
+	int[]@ dares = deck_order(g_dares.length());
+	int ti = 0;
+	int di = 0;
+	int turn = 0;
+	while (true) {
+		string who = g_players[turn % g_players.length()];
+		g_pic.card = who + ", truth or dare?";
+		g_pic.lines.resize(0);
+		string[] opts = {"Truth", "Dare", "Surprise me", "Stop playing"};
+		int c = choose(who + ", truth or dare?", opts, 0, "roxy");
+		if (c < 0 || c == 3) break;
+		if (c == 2) c = random(0, 1);
+		string card;
+		if (c == 0) {
+			if (ti >= int(truths.length())) {
+				@truths = deck_order(g_truths.length());
+				ti = 0;
+			}
+			card = "Truth: " + g_truths[truths[ti++]];
+		} else {
+			if (di >= int(dares.length())) {
+				@dares = deck_order(g_dares.length());
+				di = 0;
+			}
+			card = "Dare: " + g_dares[dares[di++]];
+		}
+		g_pic.choices.resize(0);
+		g_pic.card = card;
+		g_pic.lines = {who + "'s turn. Enter when done."};
+		sfx(c == 0 ? "card_flip" : "sizzle");
+		say(who + ". " + card, true);
+		count_up("party_card");
+		say_announcements();
+		if (!wait_enter(who + ". " + card)) break;
+		turn++;
+	}
+	g_pic.active = false;
+}
+
+void spicy_dice() {
+	default_players();
+	g_pic.reset("Spicy Dice", 0xBF360C);
+	g_game_stopped = false;
+	sfx("game_start");
+	string t = "Spicy Dice for couples and close friends. Each roll tells the player what to do to the next player, and where, and for how long. Only ever with a yes from both of you. Say stop at any time." + go_on_hint();
+	roxy(t);
+	if (!wait_enter(t)) {
+		g_pic.active = false;
+		return;
+	}
+	int turn = 0;
+	while (true) {
+		string from = g_players[turn % g_players.length()];
+		string to = g_players.length() > 1 ? g_players[(turn + 1) % g_players.length()] : "your partner";
+		g_pic.card = from + " rolls";
+		string ready = from + ", roll the dice for " + to + "." + go_on_hint();
+		say(ready, true);
+		if (!wait_enter(ready)) break;
+		sfx("dice");
+		if (!game_wait(900)) break;
+		string roll = from + ": " + pick(g_dice_actions) + " " + to + "'s " + pick(g_dice_parts).replace("the ", "", false).replace("an ", "", false) + ", " + pick(g_dice_times) + ".";
+		roll = roll.replace("'s anywhere you choose", ", anywhere you choose", false);
+		g_pic.card = roll;
+		sfx("sizzle");
+		say(roll, true);
+		count_up("dice_roll");
+		say_announcements();
+		if (!wait_enter(roll)) break;
+		turn++;
+	}
+	g_pic.active = false;
+}
+
+void adult_trivia() {
+	g_pic.reset("Adult Trivia", 0x5E35B1);
+	g_game_stopped = false;
+	sfx("game_start");
+	string t = "Adult Trivia! 10 questions about sex, booze and grown-up life. 20 tokens for every right answer." + go_on_hint();
+	roxy(t);
+	if (!wait_enter(t)) {
+		g_pic.active = false;
+		return;
+	}
+	int[]@ order = deck_order(g_trivia.length());
+	int right = 0;
+	for (int i = 0; i < 10; i++) {
+		TriviaQ@ q = g_trivia[order[i]];
+		g_status = right + " right out of " + i + ". Question " + (i + 1) + " of 10.";
+		g_pic.card = q.q;
+		g_pic.lines = {"Question " + (i + 1) + " of 10. " + right + " right."};
+		string[] opts = q.wrong;
+		opts.insert_last(q.right);
+		shuffle_strings(opts);
+		int c = choose(q.q, opts, 0, "roxy");
+		if (c < 0) {
+			g_pic.active = false;
+			return;
+		}
+		if (opts[c] == q.right) {
+			right++;
+			sfx("right");
+			set_saved("tokens", tokens() + 20);
+			count_up("trivia_right");
+			roxy("Right! " + q.right + ". Plus 20 tokens.");
+		} else {
+			sfx("wrong");
+			roxy("Nope. The answer is " + q.right + ".");
+		}
+		if (!game_wait(2400, true)) {
+			g_pic.active = false;
+			return;
+		}
+		say_announcements();
+	}
+	if (right > get_saved("trivia_best")) set_saved("trivia_best", right);
+	if (right == 10) award("trivia_ace");
+	save_progress();
+	g_pic.choices.resize(0);
+	g_pic.card = right + " of 10 right";
+	sfx(right >= 7 ? "applause" : "game_over");
+	string msg = "You got " + right + " of 10 right, and earned " + (right * 20) + " tokens. You have " + tokens_text() + ". " + (right == 10 ? "Perfect! You dirty genius." : (right >= 7 ? "Very worldly of you." : "Get out more, sweetie."));
+	roxy(msg);
+	wait_enter(msg);
+	say_announcements();
+	g_pic.active = false;
+	g_status = "";
+}
+
+void party_menu() {
+	while (true) {
+		menu@ m = make_menu("Party games. Players: " + players_text() + "." + nav_hint());
+		m.add_item("Never Have I Ever", "never");
+		m.add_item("Truth or Dare", "tod");
+		m.add_item("Would You Rather", "wyr");
+		m.add_item("Most Likely To", "likely");
+		m.add_item("Spicy Dice, for couples", "dice");
+		m.add_item("Players: change who is playing", "players");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "never") card_party("Never Have I Ever", "Never Have I Ever! I read a statement. Everyone who HAS done it takes a sip, or loses a point. Be honest, you naughty things.", g_never, false, 0xAD1457);
+		else if (c == "tod") truth_or_dare();
+		else if (c == "wyr") card_party("Would You Rather", "Would You Rather! Each player in turn answers, and says why. No skipping the why.", g_wyr, true, 0x7B1FA2);
+		else if (c == "likely") card_party("Most Likely To", "Most Likely To! I read a question. On the count of three, everyone points at the person most likely. The one with the most fingers pointed at them drinks, or tells the story.", g_likely, false, 0xC62828);
+		else if (c == "dice") spicy_dice();
+		else if (c == "players") players_menu();
+	}
+}

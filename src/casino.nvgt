@@ -1,0 +1,590 @@
+// The Velvet Room casino. Play with tokens, never real money.
+// Blackjack, Slots, Roulette, Video Poker, Craps and Higher or Lower.
+// Each game asks for a bet first. Winnings go straight to your tokens.
+// Broke? Roxy slips you a small loan of tokens once a day.
+
+const int BAILOUT_TOKENS = 500;
+
+// ---- Cards: 0 to 51. Rank 1 is Ace, 11 Jack, 12 Queen, 13 King. ----
+
+int card_rank(int c) { return c % 13 + 1; }
+int card_suit(int c) { return c / 13; }
+
+string rank_name(int r) {
+	if (r == 1) return "Ace";
+	if (r == 11) return "Jack";
+	if (r == 12) return "Queen";
+	if (r == 13) return "King";
+	return "" + r;
+}
+
+string card_name(int c) {
+	string[] suits = {"Spades", "Hearts", "Diamonds", "Clubs"};
+	return rank_name(card_rank(c)) + " of " + suits[card_suit(c)];
+}
+
+string cards_text(const int[]&in cs) {
+	string s = "";
+	for (uint i = 0; i < cs.length(); i++) s += card_name(cs[i]) + (i + 1 < cs.length() ? ", " : "");
+	return s;
+}
+
+int[] g_shoe;
+
+int deal_card() {
+	if (g_shoe.length() < 10) {
+		g_shoe.resize(0);
+		for (int d = 0; d < 4; d++) for (int c = 0; c < 52; c++) g_shoe.insert_last(c);
+		shuffle_ints(g_shoe);
+	}
+	int c = g_shoe[g_shoe.length() - 1];
+	g_shoe.remove_at(g_shoe.length() - 1);
+	sfx("card_deal", random(-40, 40));
+	return c;
+}
+
+// ---- Bets ----
+
+// Asks how much to bet. Returns 0 if the player went back.
+int choose_bet(const string&in game) {
+	if (tokens() <= 0) {
+		if (get_saved("bailout_day") != today()) {
+			set_saved("bailout_day", today());
+			add_tokens(BAILOUT_TOKENS);
+			roxy("Out of tokens? Roxy slips you " + BAILOUT_TOKENS + " tokens under the table. Don't tell anyone, honey.");
+			wait(3500);
+		} else {
+			roxy("You're out of tokens. Come back tomorrow for your daily reward, or win some in the other games.");
+			wait(3500);
+			return 0;
+		}
+	}
+	int[] amounts = {10, 25, 50, 100, 250, 500, 1000, 5000};
+	menu@ m = make_menu(game + ". You have " + tokens_text() + ". How much do you bet?" + nav_hint());
+	for (uint i = 0; i < amounts.length(); i++) if (amounts[i] <= tokens()) m.add_item(amounts[i] + " tokens", "" + amounts[i]);
+	m.add_item("All in: " + tokens_text(), "" + tokens());
+	m.add_item("Go back", "back");
+	string c = run_menu(m);
+	if (c == "" || c == "back") return 0;
+	int bet = parse_int(c);
+	if (bet > tokens()) bet = tokens();
+	set_saved("tokens", tokens() - bet);
+	save_progress();
+	return bet;
+}
+
+// Pays back what was won (the bet is already taken). paid 0 means a loss.
+void settle(int bet, int paid, const string&in what) {
+	count_up("casino_play");
+	string msg = what + " ";
+	if (paid > bet) {
+		count_up("casino_win");
+		int won = paid - bet;
+		if (won > get_saved("biggest_win")) set_saved("biggest_win", won);
+		sfx(won >= bet * 10 ? "applause" : "right");
+		msg += "You win " + won + " tokens!";
+	} else if (paid == bet) {
+		sfx("menu_select");
+		msg += "Push. You get your " + bet + " tokens back.";
+	} else {
+		sfx("buzzer");
+		msg += "You lose " + (bet - paid) + " tokens.";
+	}
+	set_saved("tokens", tokens() + paid);
+	if (tokens() > get_saved("most_tokens")) set_saved("most_tokens", tokens());
+	if (tokens() >= 10000) award("rich");
+	if (tokens() == 0) award("broke");
+	save_progress();
+	msg += " You have " + tokens_text() + ".";
+	g_status = "You have " + tokens_text() + ".";
+	g_pic.choices.resize(0);
+	g_pic.lines = {msg};
+	roxy(msg);
+	wait_enter(msg);
+}
+
+bool play_again(const string&in game) {
+	say_announcements();
+	return yes_no("Play " + game + " again? You have " + tokens_text() + ".", "Yes, again", "No, leave the table");
+}
+
+void casino_start(const string&in title, uint color) {
+	g_pic.reset(title, color);
+	g_game_stopped = false;
+	g_status = "You have " + tokens_text() + ".";
+}
+
+// ---- Blackjack ----
+
+int hand_value(const int[]&in cs) {
+	int total = 0;
+	int aces = 0;
+	for (uint i = 0; i < cs.length(); i++) {
+		int r = card_rank(cs[i]);
+		if (r == 1) {
+			aces++;
+			total += 11;
+		} else total += r > 10 ? 10 : r;
+	}
+	while (total > 21 && aces > 0) {
+		total -= 10;
+		aces--;
+	}
+	return total;
+}
+
+void blackjack() {
+	casino_start("Blackjack", 0x2E7D32);
+	while (true) {
+		int bet = choose_bet("Blackjack");
+		if (bet == 0) break;
+		int[] me = {deal_card(), deal_card()};
+		int[] dealer = {deal_card(), deal_card()};
+		g_pic.card = "Your hand: " + hand_value(me);
+		string start = "You have " + cards_text(me) + ", " + hand_value(me) + ". The dealer shows " + card_name(dealer[0]) + ".";
+		g_pic.lines = {start};
+		bool done = false;
+		if (hand_value(me) == 21) {
+			award("blackjack");
+			if (hand_value(dealer) == 21) {
+				settle(bet, bet, start + " Blackjack! But the dealer has blackjack too.");
+			} else settle(bet, bet + bet * 3 / 2, start + " Blackjack! It pays 3 to 2.");
+			done = true;
+		}
+		bool first = true;
+		bool doubled = false;
+		while (!done) {
+			string[] acts = {"Hit", "Stand"};
+			if (first && tokens() >= bet) acts.insert_last("Double down");
+			int a = choose(first ? start + " Hit or stand?" : "You have " + hand_value(me) + ". Hit or stand?", acts, 0, "plain");
+			if (a < 0) {
+				set_saved("tokens", tokens() + bet);   // stopped: the bet comes back
+				save_progress();
+				g_pic.active = false;
+				return;
+			}
+			first = false;
+			if (acts[a] == "Stand") break;
+			if (acts[a] == "Double down") {
+				set_saved("tokens", tokens() - bet);
+				bet *= 2;
+				doubled = true;
+			}
+			int c = deal_card();
+			me.insert_last(c);
+			g_pic.card = "Your hand: " + hand_value(me);
+			say("You draw " + card_name(c) + ". You have " + hand_value(me) + ".", true);
+			wait(1300);
+			if (hand_value(me) > 21) {
+				settle(bet, 0, "Bust! " + hand_value(me) + " is over 21.");
+				done = true;
+			}
+			if (doubled || hand_value(me) == 21) break;
+		}
+		if (!done) {
+			say("The dealer turns over " + card_name(dealer[1]) + ". The dealer has " + hand_value(dealer) + ".", true);
+			wait(2200);
+			while (hand_value(dealer) < 17) {
+				int c = deal_card();
+				dealer.insert_last(c);
+				say("The dealer draws " + card_name(c) + ", " + hand_value(dealer) + ".", true);
+				wait(1800);
+			}
+			int mv = hand_value(me);
+			int dv = hand_value(dealer);
+			string res = "You have " + mv + ", the dealer has " + dv + ".";
+			if (dv > 21) settle(bet, bet * 2, res + " The dealer busts!");
+			else if (mv > dv) settle(bet, bet * 2, res);
+			else if (mv == dv) settle(bet, bet, res);
+			else settle(bet, 0, res);
+		}
+		if (!play_again("Blackjack")) break;
+	}
+	g_pic.active = false;
+}
+
+// ---- Slots ----
+
+string[] slot_symbols = {"Cherry", "Lemon", "Peach", "Bell", "Bar", "Seven"};
+int[] slot_weights = {30, 25, 18, 14, 9, 4};
+int[] slot_pays = {8, 10, 14, 20, 40, 150};
+
+int spin_reel() {
+	int total = 0;
+	for (uint i = 0; i < slot_weights.length(); i++) total += slot_weights[i];
+	int r = random(1, total);
+	for (uint i = 0; i < slot_weights.length(); i++) {
+		r -= slot_weights[i];
+		if (r <= 0) return i;
+	}
+	return 0;
+}
+
+void slots() {
+	casino_start("Naughty Slots", 0xC2185B);
+	while (true) {
+		int bet = choose_bet("Naughty Slots");
+		if (bet == 0) break;
+		int[] reels = {spin_reel(), spin_reel(), spin_reel()};
+		sfx("dice");
+		string shown = "";
+		for (int i = 0; i < 3; i++) {
+			if (!game_wait(700)) {
+				g_pic.active = false;
+				return;
+			}
+			sfx("card_flip", -60 + 60 * i);
+			shown += slot_symbols[reels[i]] + (i < 2 ? ", " : "");
+			g_pic.card = shown;
+			say(slot_symbols[reels[i]], true);
+		}
+		game_wait(500);
+		int paid = 0;
+		string what = shown + ".";
+		if (reels[0] == reels[1] && reels[1] == reels[2]) {
+			paid = bet * slot_pays[reels[0]];
+			what += " Three " + slot_symbols[reels[0]] + "s!";
+			if (reels[0] == 5) {
+				award("jackpot");
+				what += " Jackpot, baby!";
+			} else if (reels[0] == 2) what += " Three juicy peaches. Nice.";
+		} else {
+			int cherries = 0;
+			for (int i = 0; i < 3; i++) if (reels[i] == 0) cherries++;
+			if (cherries == 2) {
+				paid = bet * 2;
+				what += " Two cherries.";
+			}
+		}
+		settle(bet, paid, what);
+		if (!play_again("Naughty Slots")) break;
+	}
+	g_pic.active = false;
+}
+
+// ---- Roulette (one zero) ----
+
+bool is_red(int n) {
+	int[] reds = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36};
+	return reds.find(n) >= 0;
+}
+
+string number_name(int n) {
+	if (n == 0) return "0, green";
+	return n + ", " + (is_red(n) ? "red" : "black");
+}
+
+void roulette() {
+	casino_start("Roulette", 0x6A1B9A);
+	while (true) {
+		string[] kinds = {"Red, pays 1 to 1", "Black, pays 1 to 1", "Odd, pays 1 to 1", "Even, pays 1 to 1", "Low, 1 to 18, pays 1 to 1", "High, 19 to 36, pays 1 to 1", "First dozen, 1 to 12, pays 2 to 1", "Second dozen, 13 to 24, pays 2 to 1", "Third dozen, 25 to 36, pays 2 to 1", "One number, pays 35 to 1", "Leave the table"};
+		g_pic.card = "Place your bet";
+		int k = choose("Roulette. What do you bet on?", kinds, 0, "roxy");
+		if (k < 0 || k == 10) break;
+		int pick_n = -1;
+		if (k == 9) {
+			menu@ nm = make_menu("Which number?" + nav_hint());
+			for (int n = 0; n <= 36; n++) nm.add_item(number_name(n), "" + n);
+			string nc = run_menu(nm);
+			if (nc == "") continue;
+			pick_n = parse_int(nc);
+		}
+		int bet = choose_bet("Roulette");
+		if (bet == 0) continue;
+		roxy("No more bets! The wheel spins.");
+		sfx("dice");
+		if (!game_wait(2600)) break;
+		int n = random(0, 36);
+		g_pic.card = number_name(n);
+		bool win = false;
+		int mult = 2;
+		if (k == 0) win = n > 0 && is_red(n);
+		else if (k == 1) win = n > 0 && !is_red(n);
+		else if (k == 2) win = n > 0 && n % 2 == 1;
+		else if (k == 3) win = n > 0 && n % 2 == 0;
+		else if (k == 4) win = n >= 1 && n <= 18;
+		else if (k == 5) win = n >= 19;
+		else if (k >= 6 && k <= 8) {
+			int lo = (k - 6) * 12 + 1;
+			win = n >= lo && n <= lo + 11;
+			mult = 3;
+		} else if (k == 9) {
+			win = n == pick_n;
+			mult = 36;
+			if (win) award("straight_up");
+		}
+		settle(bet, win ? bet * mult : 0, "The ball lands on " + number_name(n) + ".");
+		say_announcements();
+	}
+	g_pic.active = false;
+}
+
+// ---- Video poker: Jacks or Better ----
+
+// Returns how many times the bet is paid back, and names the hand.
+int poker_pays(const int[]&in hand, string &out name) {
+	name = "Nothing";
+	int[] counts(14);
+	int[] suits(4);
+	for (uint i = 0; i < hand.length(); i++) {
+		counts[card_rank(hand[i])]++;
+		suits[card_suit(hand[i])]++;
+	}
+	bool flush = false;
+	for (int s = 0; s < 4; s++) if (suits[s] == 5) flush = true;
+	bool straight = false;
+	bool royal = false;
+	for (int lo = 1; lo <= 9; lo++) {
+		bool ok = true;
+		for (int r = lo; r < lo + 5; r++) if (counts[r] != 1) ok = false;
+		if (ok) straight = true;
+	}
+	if (counts[10] == 1 && counts[11] == 1 && counts[12] == 1 && counts[13] == 1 && counts[1] == 1) {
+		straight = true;
+		royal = true;
+	}
+	int pairs = 0;
+	int threes = 0;
+	int fours = 0;
+	bool high_pair = false;
+	for (int r = 1; r <= 13; r++) {
+		if (counts[r] == 2) {
+			pairs++;
+			if (r == 1 || r >= 11) high_pair = true;
+		}
+		if (counts[r] == 3) threes++;
+		if (counts[r] == 4) fours++;
+	}
+	if (straight && flush && royal) { name = "Royal flush"; return 250; }
+	if (straight && flush) { name = "Straight flush"; return 50; }
+	if (fours > 0) { name = "Four of a kind"; return 25; }
+	if (threes > 0 && pairs > 0) { name = "Full house"; return 9; }
+	if (flush) { name = "Flush"; return 6; }
+	if (straight) { name = "Straight"; return 4; }
+	if (threes > 0) { name = "Three of a kind"; return 3; }
+	if (pairs == 2) { name = "Two pair"; return 2; }
+	if (high_pair) { name = "Jacks or better"; return 1; }
+	return 0;
+}
+
+void video_poker() {
+	casino_start("Video Poker", 0x1565C0);
+	while (true) {
+		int bet = choose_bet("Video Poker, Jacks or Better");
+		if (bet == 0) break;
+		g_shoe.resize(0);   // one fresh deck for each hand
+		int[] deck;
+		for (int c = 0; c < 52; c++) deck.insert_last(c);
+		shuffle_ints(deck);
+		int[] hand;
+		for (int i = 0; i < 5; i++) {
+			hand.insert_last(deck[deck.length() - 1]);
+			deck.remove_at(deck.length() - 1);
+			sfx("card_deal", -60 + 30 * i);
+		}
+		bool[] hold(5);
+		bool stopped = false;
+		bool first = true;
+		int focus = -1;
+		while (true) {
+			string[] opts;
+			for (int i = 0; i < 5; i++) opts.insert_last(card_name(hand[i]) + (hold[i] ? ", held" : ""));
+			opts.insert_last("Draw new cards");
+			g_pic.marked = hold;
+			g_pic.card = "Hold cards, then draw";
+			int c = choose(first ? "Your cards: " + cards_text(hand) + ". Enter holds or lets go of a card. Then choose Draw new cards." : "", opts, 0, "plain", focus, first);
+			first = false;
+			if (c < 0) {
+				stopped = true;
+				break;
+			}
+			focus = c;
+			if (c == 5) break;
+			hold[c] = !hold[c];
+			say((hold[c] ? "Holding " : "Let go of ") + card_name(hand[c]), true);
+		}
+		g_pic.marked.resize(0);
+		if (stopped) {
+			set_saved("tokens", tokens() + bet);
+			save_progress();
+			break;
+		}
+		string news = "";
+		for (int i = 0; i < 5; i++) {
+			if (hold[i]) continue;
+			hand[i] = deck[deck.length() - 1];
+			deck.remove_at(deck.length() - 1);
+			sfx("card_deal", -60 + 30 * i);
+		}
+		string name;
+		int pays = poker_pays(hand, name);
+		if (pays >= 9) award("full_house");
+		g_pic.card = name;
+		settle(bet, bet * pays, "Your hand: " + cards_text(hand) + ". " + name + ".");
+		if (!play_again("Video Poker")) break;
+	}
+	g_pic.active = false;
+}
+
+// ---- Craps: the pass line ----
+
+int roll_die() { return random(1, 6); }
+
+void craps() {
+	casino_start("Craps", 0xEF6C00);
+	while (true) {
+		int bet = choose_bet("Craps, on the pass line");
+		if (bet == 0) break;
+		string t = "Come-out roll. 7 or 11 wins, 2, 3 or 12 loses. Anything else sets the point." + go_on_hint();
+		roxy(t);
+		if (!wait_enter(t)) {
+			set_saved("tokens", tokens() + bet);
+			save_progress();
+			break;
+		}
+		int a = roll_die();
+		int b = roll_die();
+		sfx("dice");
+		game_wait(900);
+		int sum = a + b;
+		g_pic.card = a + " and " + b + ": " + sum;
+		if (sum == 7 || sum == 11) {
+			award("natural");
+			settle(bet, bet * 2, "You roll " + a + " and " + b + ". " + sum + ", a natural!");
+		} else if (sum == 2 || sum == 3 || sum == 12) {
+			settle(bet, 0, "You roll " + a + " and " + b + ". " + sum + ", craps!");
+		} else {
+			int point = sum;
+			string pt = "You roll " + a + " and " + b + ". The point is " + point + ". Roll it again before a 7." + go_on_hint();
+			roxy(pt);
+			bool stopped = false;
+			while (true) {
+				if (!wait_enter(pt)) {
+					stopped = true;
+					break;
+				}
+				a = roll_die();
+				b = roll_die();
+				sfx("dice");
+				game_wait(900);
+				sum = a + b;
+				g_pic.card = a + " and " + b + ": " + sum + ". Point " + point;
+				if (sum == point) {
+					settle(bet, bet * 2, "You roll " + a + " and " + b + ". " + sum + ". You hit your point!");
+					break;
+				}
+				if (sum == 7) {
+					settle(bet, 0, "You roll " + a + " and " + b + ". Seven out!");
+					break;
+				}
+				pt = a + " and " + b + ", " + sum + ". The point is still " + point + ". Roll again." + go_on_hint();
+				say(pt, true);
+			}
+			if (stopped) {
+				// Stopping during a point loses the bet, like walking away from the table.
+				count_up("casino_play");
+				break;
+			}
+		}
+		if (!play_again("Craps")) break;
+	}
+	g_pic.active = false;
+}
+
+// ---- Higher or Lower ----
+// Guess if the next card is higher or lower. Each right guess makes the pot
+// one and a half times bigger. Cash out any time; a wrong guess loses it all.
+// The same rank again is a free pass.
+
+void higher_lower() {
+	casino_start("Higher or Lower", 0x00838F);
+	while (true) {
+		int bet = choose_bet("Higher or Lower");
+		if (bet == 0) break;
+		int pot = bet;
+		int streak = 0;
+		int cur = deal_card();
+		bool stopped = false;
+		while (true) {
+			g_pic.card = card_name(cur) + ". Pot: " + pot;
+			g_status = "Pot " + pot + " tokens, " + streak + " right in a row.";
+			string[] opts = {"Higher", "Lower"};
+			if (streak > 0) opts.insert_last("Cash out " + pot + " tokens");
+			int c = choose("The card is " + card_name(cur) + ". Pot: " + pot + " tokens. Higher or lower?", opts, 0, "plain");
+			if (c < 0) {
+				stopped = true;
+				break;
+			}
+			if (c == 2) {
+				settle(bet, pot, "You cash out after " + streak + " right guesses.");
+				break;
+			}
+			int next = deal_card();
+			int r1 = card_rank(cur) == 1 ? 14 : card_rank(cur);
+			int r2 = card_rank(next) == 1 ? 14 : card_rank(next);
+			say("Next card: " + card_name(next) + ".", true);
+			game_wait(1300);
+			if (r1 == r2) {
+				say("Same rank. Free pass!", true);
+				game_wait(1000);
+			} else if ((c == 0 && r2 > r1) || (c == 1 && r2 < r1)) {
+				streak++;
+				pot = pot * 3 / 2;
+				if (streak >= 5) award("hilo5");
+				sfx("right");
+				say("Right! The pot is " + pot + " tokens.", true);
+				game_wait(1200);
+			} else {
+				settle(bet, 0, "Wrong guess after " + streak + " right.");
+				break;
+			}
+			cur = next;
+		}
+		if (stopped) {
+			// Stopping keeps what is in the pot after the first right guess.
+			set_saved("tokens", tokens() + (streak > 0 ? pot : bet));
+			save_progress();
+			break;
+		}
+		if (!play_again("Higher or Lower")) break;
+	}
+	g_pic.active = false;
+}
+
+void casino_menu() {
+	roxy("Welcome to the Velvet Room, darling. You have " + tokens_text() + ". Tokens only, no real money.", false);
+	while (true) {
+		say_announcements();
+		menu@ m = make_menu("The Velvet Room casino. You have " + tokens_text() + "." + nav_hint());
+		m.intro_interrupt = false;
+		m.add_item("Blackjack", "bj");
+		m.add_item("Naughty Slots", "slots");
+		m.add_item("Roulette", "roulette");
+		m.add_item("Video Poker, Jacks or Better", "poker");
+		m.add_item("Craps", "craps");
+		m.add_item("Higher or Lower", "hilo");
+		m.add_item("How to play the casino games", "how");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "bj") blackjack();
+		else if (c == "slots") slots();
+		else if (c == "roulette") roulette();
+		else if (c == "poker") video_poker();
+		else if (c == "craps") craps();
+		else if (c == "hilo") higher_lower();
+		else if (c == "how") read_list("How to play the casino games.", casino_help);
+		g_status = "";
+	}
+}
+
+string[] casino_help = {
+	"The casino uses tokens, never real money. New players start with 2000 tokens. The daily reward gives 1000 more every day. If you run out, Roxy lends you 500 once a day.",
+	"Every game asks for your bet first. S says your tokens. Escape pauses.",
+	"Blackjack: get closer to 21 than the dealer without going over. Face cards count 10, an Ace counts 1 or 11. Hit takes a card, Stand keeps your hand, Double down doubles your bet for exactly one more card. The dealer draws until 17. Blackjack pays 3 to 2, other wins pay 1 to 1.",
+	"Naughty Slots: three reels. Three of a kind pays: cherries 8 times your bet, lemons 10, peaches 14, bells 20, bars 40, and sevens 150, the jackpot. Two cherries pay 2 times your bet.",
+	"Roulette: one zero, 37 numbers. Red, black, odd, even, low and high pay 1 to 1. Dozens pay 2 to 1. One number pays 35 to 1. Zero is green and loses every bet except a bet on zero.",
+	"Video Poker, Jacks or Better: you get 5 cards. Hold the ones you want, then draw new ones for the rest. Pays for each token bet: pair of Jacks or better 1, two pair 2, three of a kind 3, straight 4, flush 6, full house 9, four of a kind 25, straight flush 50, royal flush 250.",
+	"Craps, pass line: the first roll wins on 7 or 11 and loses on 2, 3 or 12. Any other number is the point. Keep rolling: the point again wins, a 7 loses. Pays 1 to 1.",
+	"Higher or Lower: guess whether the next card is higher or lower. Aces are high. Each right guess makes the pot one and a half times bigger. Cash out any time. A wrong guess loses the pot. The same rank again is a free pass."
+};

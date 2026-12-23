@@ -1,0 +1,361 @@
+// Dirty Blanks: the naughty fill-in-the-blank party card game.
+//
+// Each round one player is the Judge and reads a question card with a
+// blank. Everyone else plays the funniest (or filthiest) answer card from
+// their hand. The Judge hears every answer, without names, and picks the
+// winner, who gets a point. First to the target score wins.
+//
+// Play by passing one computer or phone around (each player hears their own
+// hand; headphones keep it secret), add computer players, or both.
+
+class Seat {
+	string name;
+	bool bot = false;
+	int score = 0;
+	string[] hand;
+}
+
+class Entry {
+	int seat;
+	string[] cards;
+	string filled;
+}
+
+string[] bot_names = {"Velvet", "Rex", "Candy", "Duke", "Trixie", "Bubbles"};
+int g_db_bots = 2;
+int g_db_target = 7;
+const int HAND_SIZE = 8;
+
+Seat@[] g_seats;
+int[] g_answer_deck;
+int[] g_prompt_deck;
+
+int blanks_in(const string&in prompt) {
+	int n = 0;
+	int at = prompt.find("___");
+	while (at >= 0) {
+		n++;
+		at = prompt.find("___", at + 3);
+	}
+	return n < 1 ? 1 : n;
+}
+
+// What the screen reader says: "blank" instead of underscores.
+string spoken_prompt(const string&in prompt) {
+	string s = prompt.replace("___", "blank", true);
+	if (s.substr(0, 5) == "blank") s = "B" + s.substr(1);
+	return s;
+}
+
+// Puts answer cards into the blanks, so it reads as one sentence.
+string fill_prompt(const string&in prompt, const string[]&in cards) {
+	string out_s = prompt;
+	for (uint i = 0; i < cards.length(); i++) {
+		int at = out_s.find("___");
+		if (at < 0) {
+			out_s += " " + cards[i];
+			continue;
+		}
+		string a = cards[i];
+		string before = out_s.substr(0, at);
+		string after = out_s.substr(at + 3);
+		// Drop the card's last period if the sentence goes on after it.
+		if (a.length() > 1 && a.substr(a.length() - 1) == "." && !after.empty()) a = a.substr(0, a.length() - 1);
+		// Small letter in the middle of a sentence, except I and I'm.
+		string tb = before.trim_whitespace();
+		bool sentence_start = tb.empty() || tb.substr(tb.length() - 1) == "." || tb.substr(tb.length() - 1) == "?" || tb.substr(tb.length() - 1) == "!";
+		if (!sentence_start && a.length() > 1) {
+			string first = a.substr(0, 1);
+			string second = a.substr(1, 1);
+			bool keep = (first == "I" && (second == " " || second == "'"));
+			if (!keep && second != second.upper()) a = first.lower() + a.substr(1);
+			else if (!keep && second == " ") a = first.lower() + a.substr(1);
+		}
+		out_s = before + a + after;
+	}
+	return out_s.replace("..", ".", true).replace("?.", "?", true).replace("!.", "!", true);
+}
+
+string draw_answer() {
+	if (g_answer_deck.length() == 0) {
+		int[]@ d = deck_order(g_answers.length());
+		g_answer_deck = d;
+	}
+	int k = g_answer_deck[g_answer_deck.length() - 1];
+	g_answer_deck.remove_at(g_answer_deck.length() - 1);
+	return g_answers[k];
+}
+
+string draw_prompt() {
+	if (g_prompt_deck.length() == 0) {
+		int[]@ d = deck_order(g_prompts.length());
+		g_prompt_deck = d;
+	}
+	int k = g_prompt_deck[g_prompt_deck.length() - 1];
+	g_prompt_deck.remove_at(g_prompt_deck.length() - 1);
+	return g_prompts[k];
+}
+
+void deal_up(Seat@ s) {
+	while (int(s.hand.length()) < HAND_SIZE) {
+		string c = draw_answer();
+		if (s.hand.find(c) < 0) s.hand.insert_last(c);
+	}
+}
+
+int humans_in_game() {
+	int n = 0;
+	for (uint i = 0; i < g_seats.length(); i++) if (!g_seats[i].bot) n++;
+	return n;
+}
+
+string scores_text() {
+	string s = "Scores: ";
+	for (uint i = 0; i < g_seats.length(); i++) s += g_seats[i].name + " " + g_seats[i].score + (i + 1 < g_seats.length() ? ", " : ".");
+	return s + " First to " + g_db_target + " wins.";
+}
+
+// One human picks their cards. Returns false if the game was stopped.
+bool human_play(Seat@ s, const string&in prompt, Entry@ e) {
+	int need = blanks_in(prompt);
+	if (humans_in_game() > 1) {
+		if (!pass_to(s.name, "Your turn to play a card. The judge should not listen.")) return false;
+	}
+	g_pic.card = prompt;
+	for (int b = 0; b < need; b++) {
+		string[] options = s.hand;
+		bool can_write = !system_is_mobile;
+		if (can_write) options.insert_last("Write your own answer");
+		string q = s.name + ", " + spoken_prompt(prompt) + (need > 1 ? (b == 0 ? " Pick your first card." : " Now pick your second card.") : " Pick a card.");
+		g_pic.lines = {s.name + "'s hand" + (need > 1 ? ", card " + (b + 1) + " of " + need : "")};
+		int c = choose(q, options, 0, "plain");
+		if (c < 0) return false;
+		string card;
+		if (can_write && c == int(options.length()) - 1) {
+			card = ask_text("Type your own answer card.");
+			if (card.empty()) {
+				b--;
+				continue;
+			}
+			if (@g_me != null && s.name == g_me.name) award("writer");
+		} else {
+			card = s.hand[c];
+			s.hand.remove_at(c);
+		}
+		e.cards.insert_last(card);
+	}
+	e.filled = fill_prompt(prompt, e.cards);
+	sfx("card_deal");
+	say("You played: " + e.filled, true);
+	if (!game_wait(2200, true)) return false;
+	return true;
+}
+
+void bot_play(Seat@ s, const string&in prompt, Entry@ e) {
+	int need = blanks_in(prompt);
+	for (int b = 0; b < need; b++) {
+		int c = random(0, s.hand.length() - 1);
+		e.cards.insert_last(s.hand[c]);
+		s.hand.remove_at(c);
+	}
+	e.filled = fill_prompt(prompt, e.cards);
+}
+
+// Returns the winning entry, or -1 if stopped.
+int judge_pick(Seat@ judge, const string&in prompt, Entry@[]@ entries) {
+	string[] heard;
+	for (uint i = 0; i < entries.length(); i++) heard.insert_last(entries[i].filled);
+	g_pic.card = prompt;
+	if (!judge.bot) {
+		if (humans_in_game() > 1) {
+			if (!pass_to(judge.name, "Time to judge. Read the answers out loud to everyone if you like.")) return -1;
+		}
+		g_pic.lines = {judge.name + " is judging"};
+		return choose(judge.name + ", you are the judge. " + spoken_prompt(prompt) + " Hear every answer, then choose the winner.", heard, 0, "roxy");
+	}
+	g_pic.lines = {judge.name + " is judging"};
+	g_pic.choices = heard;
+	roxy("The answers are in! " + judge.name + " is judging.");
+	if (!game_wait(1600, true)) return -1;
+	for (uint i = 0; i < heard.length(); i++) {
+		g_pic.choice_focus = i;
+		sfx("card_flip");
+		say("Answer " + (i + 1) + ": " + heard[i], true);
+		if (!wait_enter(heard[i])) return -1;
+	}
+	return random(0, entries.length() - 1);
+}
+
+void dirty_blanks_setup() {
+	while (true) {
+		default_players();
+		int total = int(g_players.length()) + g_db_bots;
+		menu@ m = make_menu("Dirty Blanks. " + (total < 3 ? "You need at least 3 players, so add players or computer players." : "Ready for " + total + " players.") + nav_hint());
+		m.add_item("Start the game", "start");
+		m.add_item("Players: " + players_text() + ". Change", "players");
+		m.add_item("Computer players: " + g_db_bots + ". Change", "bots");
+		m.add_item("Points to win: " + g_db_target + ". Change", "target");
+		m.add_item("Quick laughs: random naughty cards, no scores", "laughs");
+		m.add_item("How to play Dirty Blanks", "how");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "players") players_menu();
+		else if (c == "bots") {
+			menu@ b = make_menu("How many computer players?" + nav_hint());
+			for (int i = 0; i <= 5; i++) b.add_item("" + i, "" + i);
+			b.set_focused_item(g_db_bots, false);
+			b.focus_first_item = false;
+			string bc = run_menu(b);
+			if (bc != "") g_db_bots = parse_int(bc);
+			save_settings();
+		} else if (c == "target") {
+			menu@ t = make_menu("Points to win?" + nav_hint());
+			int[] opts = {3, 5, 7, 10, 15};
+			for (uint i = 0; i < opts.length(); i++) t.add_item("" + opts[i], "" + opts[i]);
+			string tc = run_menu(t);
+			if (tc != "") g_db_target = parse_int(tc);
+			save_settings();
+		} else if (c == "laughs") quick_laughs();
+		else if (c == "how") read_list("How to play Dirty Blanks.", dirty_blanks_help);
+		else if (c == "start") {
+			if (total < 3) {
+				say("You need at least 3 players. Add players or computer players.", true);
+				continue;
+			}
+			dirty_blanks_game();
+		}
+	}
+}
+
+string[] dirty_blanks_help = {
+	"Dirty Blanks is a naughty fill-in-the-blank card game for adults.",
+	"Each round, one player is the Judge. Roxy reads a question card with a blank in it.",
+	"Everyone else picks an answer card from their hand of 8. Some question cards have two blanks: then you pick two cards, in order.",
+	"With a keyboard, the last choice in your hand is Write your own answer. Type anything you like.",
+	"When everyone has played, the Judge hears all the answers, without names, and picks the funniest. That player gets a point.",
+	"The Judge changes every round. First to the target score wins.",
+	"Playing together on one computer or phone: the game says who to pass it to. Headphones keep your hand secret.",
+	"Playing alone: add computer players. They play random cards and judge at random, so anything can win.",
+	"Keys: Up and Down to hear your cards, Enter to play one, number keys 1 to 8 play straight away, R reads the question card again, A reads your whole hand, S says the scores, Escape pauses."
+};
+
+void quick_laughs() {
+	g_pic.reset("Quick Laughs", 0xE91E63);
+	g_status = "";
+	g_game_stopped = false;
+	roxy("Quick laughs! I'll fill in random cards. Enter for the next one, Escape to stop.");
+	game_wait(2500, true);
+	while (true) {
+		string p = draw_prompt();
+		string[] cards;
+		for (int b = 0; b < blanks_in(p); b++) cards.insert_last(draw_answer());
+		string f = fill_prompt(p, cards);
+		g_pic.card = f;
+		g_pic.lines = {"Enter for another. Escape to stop."};
+		sfx("card_flip");
+		say(f, true);
+		if (!wait_enter(f)) break;
+	}
+	g_pic.active = false;
+}
+
+void dirty_blanks_game() {
+	g_seats.resize(0);
+	g_answer_deck.resize(0);
+	g_prompt_deck.resize(0);
+	for (uint i = 0; i < g_players.length(); i++) {
+		Seat s;
+		s.name = g_players[i];
+		g_seats.insert_last(s);
+	}
+	for (int i = 0; i < g_db_bots; i++) {
+		Seat s;
+		s.name = bot_names[i];
+		s.bot = true;
+		g_seats.insert_last(s);
+	}
+	for (uint i = 0; i < g_seats.length(); i++) deal_up(g_seats[i]);
+	g_pic.reset("Dirty Blanks", 0xE91E63);
+	g_game_stopped = false;
+	sfx("game_start");
+	roxy("Welcome to Dirty Blanks, you filthy animals! Players: " + players_text() + (g_db_bots > 0 ? ", plus " + g_db_bots + " computer players" : "") + ". First to " + g_db_target + " points wins.");
+	if (!game_wait(4500, true)) return;
+	int round = 0;
+	while (true) {
+		Seat@ judge = g_seats[round % g_seats.length()];
+		round++;
+		string prompt = draw_prompt();
+		g_status = scores_text();
+		g_pic.card = prompt;
+		g_pic.choices.resize(0);
+		g_pic.lines = {"Round " + round + ". " + judge.name + " judges."};
+		sfx("card_flip");
+		int need = blanks_in(prompt);
+		roxy("Round " + round + ". " + judge.name + " is the judge. The card says: " + spoken_prompt(prompt) + (need > 1 ? " Pick " + need + "." : ""));
+		if (!game_wait(5000, true)) break;
+		Entry@[] entries;
+		bool stopped = false;
+		for (uint i = 0; i < g_seats.length(); i++) {
+			Seat@ s = g_seats[i];
+			if (s is judge) continue;
+			Entry e;
+			e.seat = i;
+			if (s.bot) bot_play(s, prompt, e);
+			else if (!human_play(s, prompt, e)) {
+				stopped = true;
+				break;
+			}
+			entries.insert_last(e);
+		}
+		if (stopped) break;
+		// Shuffle so nobody knows whose answer is whose.
+		for (int i = int(entries.length()) - 1; i > 0; i--) {
+			int j = random(0, i);
+			Entry@ t = entries[i];
+			@entries[i] = entries[j];
+			@entries[j] = t;
+		}
+		int w = judge_pick(judge, prompt, entries);
+		if (w < 0) break;
+		Seat@ winner = g_seats[entries[w].seat];
+		winner.score++;
+		g_status = scores_text();
+		g_pic.choices.resize(0);
+		g_pic.card = entries[w].filled;
+		g_pic.lines = {winner.name + " wins the round!"};
+		sfx("applause");
+		roxy(judge.name + " picked: " + entries[w].filled + " That was " + winner.name + "'s card! " + winner.name + " has " + winner.score + (winner.score == 1 ? " point." : " points."));
+		bool me_won = @g_me != null && !winner.bot && winner.name == g_me.name;
+		if (me_won) {
+			set_saved("tokens", tokens() + 50);
+			count_up("db_round_win");
+			award("db_win");
+			say("Plus 50 tokens for you, " + winner.name + ".", false);
+		}
+		if (!game_wait(5500, true)) break;
+		say_announcements();
+		for (uint i = 0; i < g_seats.length(); i++) deal_up(g_seats[i]);
+		if (winner.score >= g_db_target) {
+			sfx("new_best");
+			string fin = winner.name + " wins Dirty Blanks with " + winner.score + " points! You beautiful pervert. " + scores_text();
+			if (me_won) {
+				set_saved("tokens", tokens() + 200);
+				count_up("db_game_win");
+				award("db_game");
+				fin += " 200 bonus tokens for winning!";
+			}
+			roxy(fin);
+			game_wait(6000, true);
+			say_announcements();
+			break;
+		}
+		menu@ m = make_menu(scores_text() + nav_hint());
+		m.add_item("Next round", "next");
+		m.add_item("Stop the game", "stop");
+		if (run_menu(m) == "stop") break;
+	}
+	g_pic.active = false;
+	g_status = "";
+	stop_all_game_sounds();
+}

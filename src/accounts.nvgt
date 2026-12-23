@@ -1,0 +1,552 @@
+// Creative Adults X: sign in, saved progress, tokens, the daily reward,
+// the daily goal, and the achievement board.
+//
+// Each person signs in with a name, and a PIN if they want one. Everything
+// is saved for them in players/<name>/: settings, best scores, tokens,
+// achievements and daily goal.
+// New players start with 2000 tokens. Every day the daily reward gives 1000
+// more. Tokens are also earned by finishing the daily goal, unlocking
+// achievements, winning games, and winning in the casino.
+
+class Account {
+	string name;
+	string pin_hash;   // "" when there is no PIN
+	string folder() {
+		return g_root + "/players/" + safe_name(name);
+	}
+}
+
+string g_root;          // the app folder
+string g_folder;        // the signed-in player's folder
+Account@[] g_accounts;
+Account@ g_me = null;
+
+const int START_TOKENS = 2000;
+const int DAILY_TOKENS = 1000;
+const int GOAL_TOKENS = 500;
+const int ACHIEVEMENT_TOKENS = 250;
+
+string safe_name(const string&in n) {
+	string out_name = "";
+	for (uint i = 0; i < n.length(); i++) {
+		string c = n.substr(i, 1);
+		if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "-" || c == "_") out_name += c;
+		else if (c == " ") out_name += "_";
+	}
+	if (out_name.empty()) out_name = "player";
+	return out_name;
+}
+
+string pin_hash(const string&in name, const string&in pin) {
+	return string_hash_sha256("creative-adults-x:" + name.lower() + ":" + pin);
+}
+
+string accounts_path() { return g_root + "/players.txt"; }
+string last_account_path() { return g_root + "/last-player.txt"; }
+
+void load_accounts() {
+	g_accounts.resize(0);
+	if (!file_exists(accounts_path())) return;
+	string[]@ lines = file_get_contents(accounts_path()).split("\n");
+	for (uint i = 0; i < lines.length(); i++) {
+		if (lines[i].trim_whitespace().empty() || lines[i].substr(0, 1) == "#") continue;
+		string[]@ f = lines[i].split("\t");
+		Account a;
+		a.name = f[0].trim_whitespace();
+		if (a.name.empty()) continue;
+		if (f.length() > 1) a.pin_hash = f[1].trim_whitespace();
+		g_accounts.insert_last(a);
+	}
+}
+
+void save_accounts() {
+	string s = "# Creative Adults X players: name, PIN check (tab separated)\n";
+	for (uint i = 0; i < g_accounts.length(); i++) s += g_accounts[i].name + "\t" + g_accounts[i].pin_hash + "\n";
+	file_put_contents(accounts_path(), s);
+}
+
+Account@ find_account(const string&in name) {
+	for (uint i = 0; i < g_accounts.length(); i++) {
+		if (g_accounts[i].name.lower() == name.lower() || safe_name(g_accounts[i].name).lower() == safe_name(name).lower()) return g_accounts[i];
+	}
+	return null;
+}
+
+// ---- Saved numbers: tokens, best scores, counts ----
+
+dictionary g_saved;
+
+string progress_path() { return g_folder + "/progress.txt"; }
+
+void load_progress() {
+	g_saved.delete_all();
+	if (!file_exists(progress_path())) return;
+	string[]@ lines = file_get_contents(progress_path()).split("\n");
+	for (uint i = 0; i < lines.length(); i++) {
+		int eq = lines[i].find("=");
+		if (eq <= 0) continue;
+		g_saved.set(lines[i].substr(0, eq), parse_int(lines[i].substr(eq + 1)));
+	}
+}
+
+void save_progress() {
+	if (g_folder.empty()) return;
+	string[]@ keys = g_saved.get_keys();
+	keys.sort_ascending();
+	string s = "";
+	for (uint i = 0; i < keys.length(); i++) {
+		int v = 0;
+		g_saved.get(keys[i], v);
+		s += keys[i] + "=" + v + "\n";
+	}
+	file_put_contents(progress_path() + ".new", s);
+	if (file_exists(progress_path())) file_delete(progress_path());
+	file_move(progress_path() + ".new", progress_path());
+}
+
+int get_saved(const string&in key) {
+	// NVGT's dictionary can fill v with another value when the key is
+	// missing, so look first.
+	if (!g_saved.exists(key)) return 0;
+	int v = 0;
+	g_saved.get(key, v);
+	return v;
+}
+
+void set_saved(const string&in key, int v) {
+	g_saved.set(key, v);
+}
+
+// Adds to a count, like games played, and checks achievements and the goal.
+void count_up(const string&in stat, int by = 1) {
+	set_saved("stat_" + stat, get_saved("stat_" + stat) + by);
+	goal_progress(stat, by);
+	check_count_achievements();
+	save_progress();
+}
+
+// ---- Tokens ----
+
+int tokens() { return get_saved("tokens"); }
+
+void add_tokens(int n, const string&in why = "") {
+	if (n == 0) return;
+	int t = tokens() + n;
+	if (t < 0) t = 0;
+	set_saved("tokens", t);
+	if (t > get_saved("most_tokens")) set_saved("most_tokens", t);
+	if (t >= 10000) award("rich");
+	if (t == 0) award("broke");
+	save_progress();
+	if (!why.empty()) say(why + " You have " + t + " tokens.", false);
+}
+
+string tokens_text() {
+	int t = tokens();
+	return t == 1 ? "1 token" : t + " tokens";
+}
+
+// ---- Days ----
+
+int today() {
+	calendar c;
+	return c.year * 10000 + c.month * 100 + c.day;
+}
+
+// The day before, as a number like 20261221.
+int day_before(int d) {
+	int y = d / 10000;
+	int m = (d / 100) % 100;
+	int dd = d % 100;
+	dd--;
+	if (dd < 1) {
+		m--;
+		if (m < 1) {
+			m = 12;
+			y--;
+		}
+		int[] days = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+		dd = days[m - 1];
+		if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) dd = 29;
+	}
+	return y * 10000 + m * 100 + dd;
+}
+
+// ---- Daily reward ----
+
+bool daily_reward_ready() { return get_saved("reward_day") != today(); }
+
+// Gives the daily reward if it is a new day. Returns what was said, or "".
+string claim_daily_reward() {
+	if (!daily_reward_ready()) return "";
+	int last = get_saved("reward_day");
+	int streak = (last == day_before(today())) ? get_saved("streak") + 1 : 1;
+	set_saved("streak", streak);
+	set_saved("reward_day", today());
+	set_saved("tokens", tokens() + DAILY_TOKENS);
+	save_progress();
+	sfx("clink");
+	string msg = "Daily reward: " + DAILY_TOKENS + " tokens! You have " + tokens_text() + ". " + (streak > 1 ? "You've come back " + streak + " days in a row." : "");
+	if (streak >= 3) award("streak3");
+	if (streak >= 7) award("streak7");
+	return msg;
+}
+
+// ---- Daily goal ----
+// One goal a day, the same all day, picked from the list by the date.
+
+class Goal {
+	string stat;
+	int target;
+	string text;
+}
+
+Goal@[] g_goals;
+
+void goal(const string&in stat, int target, const string&in text) {
+	Goal g;
+	g.stat = stat;
+	g.target = target;
+	g.text = text;
+	g_goals.insert_last(g);
+}
+
+void load_goals() {
+	g_goals.resize(0);
+	goal("db_round_win", 2, "Win 2 rounds of Dirty Blanks");
+	goal("batch", 2, "Make 2 batches in Brew Master Academy");
+	goal("bar_shift", 1, "Finish a shift in Bartender Rush");
+	goal("casino_win", 5, "Win 5 bets in the casino");
+	goal("party_card", 10, "Play 10 party cards: Never Have I Ever, Truth or Dare, Would You Rather or Most Likely To");
+	goal("trivia_right", 8, "Get 8 Adult Trivia answers right");
+	goal("casino_play", 15, "Place 15 bets in the casino");
+	goal("brew_right", 10, "Get 10 brewing questions right");
+	goal("dice_roll", 5, "Roll the Spicy Dice 5 times");
+}
+
+Goal@ todays_goal() {
+	int d = today();
+	int k = ((d / 10000) * 372 + ((d / 100) % 100) * 31 + d % 100) % g_goals.length();
+	return g_goals[k];
+}
+
+void new_day_check() {
+	if (get_saved("goal_day") != today()) {
+		set_saved("goal_day", today());
+		set_saved("goal_count", 0);
+		set_saved("goal_done", 0);
+	}
+}
+
+void goal_progress(const string&in stat, int by) {
+	new_day_check();
+	if (get_saved("goal_done") > 0) return;
+	Goal@ g = todays_goal();
+	if (g.stat != stat) return;
+	int n = get_saved("goal_count") + by;
+	set_saved("goal_count", n);
+	if (n >= g.target) {
+		set_saved("goal_done", 1);
+		set_saved("goals_done", get_saved("goals_done") + 1);
+		set_saved("tokens", tokens() + GOAL_TOKENS);
+		sfx("new_best");
+		g_announce.insert_last("Daily goal done: " + g.text + "! " + GOAL_TOKENS + " tokens for you.");
+		award("goal");
+		if (get_saved("goals_done") >= 10) award("goal10");
+	}
+}
+
+string goal_text() {
+	new_day_check();
+	Goal@ g = todays_goal();
+	if (get_saved("goal_done") > 0) return "Today's goal is done: " + g.text + ". Come back tomorrow for a new one.";
+	return "Today's goal: " + g.text + ". " + get_saved("goal_count") + " of " + g.target + " done. Reward: " + GOAL_TOKENS + " tokens.";
+}
+
+// ---- Achievements ----
+
+class Achievement {
+	string id;
+	string name;
+	string how;
+}
+
+Achievement@[] g_achievements;
+string[] g_announce;   // news to say when the game reaches a quiet moment
+
+void ach(const string&in id, const string&in name, const string&in how) {
+	Achievement a;
+	a.id = id;
+	a.name = name;
+	a.how = how;
+	g_achievements.insert_last(a);
+}
+
+void load_achievements() {
+	g_achievements.resize(0);
+	ach("welcome", "Welcome to the Party", "Sign in for the first time.");
+	ach("db_win", "Filthy Winner", "Win a round of Dirty Blanks.");
+	ach("db_game", "Champion of Filth", "Win a whole game of Dirty Blanks.");
+	ach("writer", "Dirty Writer", "Write your own answer card in Dirty Blanks.");
+	ach("batch", "First Batch", "Make your first batch in Brew Master Academy.");
+	ach("legend", "Legendary Brewer", "Score 100 on a batch.");
+	ach("all_drinks", "Master of Everything", "Make a batch of every drink.");
+	ach("scholar", "Brew Scholar", "Get 12 or more right in the Big Brew Quiz.");
+	ach("bar_shift", "Last Call", "Finish a shift in Bartender Rush.");
+	ach("bar_perfect", "Perfect Pour", "Make a perfect drink in Bartender Rush.");
+	ach("bar_hired", "You're Hired", "Score 250 or more in one Bartender Rush shift.");
+	ach("trivia_ace", "Know-It-All", "Get 10 out of 10 in Adult Trivia.");
+	ach("party50", "Party Animal", "Play 50 party cards.");
+	ach("dice10", "Rolling Hot", "Roll the Spicy Dice 10 times.");
+	ach("blackjack", "Twenty-One", "Get a blackjack.");
+	ach("jackpot", "Jackpot!", "Hit three sevens on the slot machine.");
+	ach("straight_up", "Straight Up", "Win a single number bet in roulette.");
+	ach("full_house", "Full House", "Get a full house or better in video poker.");
+	ach("natural", "Hot Shooter", "Roll a 7 or 11 on the come-out roll in craps.");
+	ach("hilo5", "Mind Reader", "Guess 5 in a row in Higher or Lower.");
+	ach("rich", "High Roller", "Have 10,000 tokens.");
+	ach("broke", "Rock Bottom", "Lose every last token.");
+	ach("streak3", "Regular", "Get your daily reward 3 days in a row.");
+	ach("streak7", "Loyal Pervert", "Get your daily reward 7 days in a row.");
+	ach("goal", "Goal Getter", "Finish a daily goal.");
+	ach("goal10", "Overachiever", "Finish 10 daily goals.");
+}
+
+bool has_ach(const string&in id) { return get_saved("ach_" + id) > 0; }
+
+void award(const string&in id) {
+	if (@g_me == null || has_ach(id)) return;
+	for (uint i = 0; i < g_achievements.length(); i++) {
+		if (g_achievements[i].id != id) continue;
+		set_saved("ach_" + id, 1);
+		set_saved("tokens", get_saved("tokens") + ACHIEVEMENT_TOKENS);
+		save_progress();
+		sfx("new_best");
+		g_announce.insert_last("Achievement unlocked: " + g_achievements[i].name + "! " + g_achievements[i].how + " " + ACHIEVEMENT_TOKENS + " tokens for you.");
+		return;
+	}
+}
+
+void check_count_achievements() {
+	if (get_saved("stat_party_card") >= 50) award("party50");
+	if (get_saved("stat_dice_roll") >= 10) award("dice10");
+}
+
+int achievements_unlocked() {
+	int n = 0;
+	for (uint i = 0; i < g_achievements.length(); i++) if (has_ach(g_achievements[i].id)) n++;
+	return n;
+}
+
+// Says any news (achievements, goal done) waiting to be heard.
+void say_announcements() {
+	if (g_announce.length() == 0) return;
+	string all = "";
+	for (uint i = 0; i < g_announce.length(); i++) all += g_announce[i] + " ";
+	g_announce.resize(0);
+	roxy(all);
+	wait(400);
+}
+
+void achievement_board() {
+	menu@ m = make_menu("Achievement board. " + achievements_unlocked() + " of " + g_achievements.length() + " unlocked. Each one gives " + ACHIEVEMENT_TOKENS + " tokens." + nav_hint());
+	m.wrap = false;
+	for (uint i = 0; i < g_achievements.length(); i++) {
+		Achievement@ a = g_achievements[i];
+		m.add_item((has_ach(a.id) ? "Unlocked: " : "Locked: ") + a.name + ". " + a.how, a.id);
+	}
+	m.add_item("Go back", "back");
+	run_menu(m);
+}
+
+string progress_summary() {
+	return tokens_text() + ". " + achievements_unlocked() + " of " + g_achievements.length() + " achievements.";
+}
+
+void my_progress() {
+	string[] lines = {
+		g_me.name + ": " + tokens_text() + ". Most ever: " + get_saved("most_tokens") + ".",
+		goal_text(),
+		"Daily goals finished: " + get_saved("goals_done") + ". Daily reward streak: " + get_saved("streak") + " days.",
+		"Achievements: " + achievements_unlocked() + " of " + g_achievements.length() + ".",
+		"Dirty Blanks: " + get_saved("stat_db_round_win") + " rounds won, " + get_saved("stat_db_game_win") + " games won.",
+		"Brew Master Academy: " + get_saved("batches") + " batches made, " + get_saved("stat_brew_right") + " brewing questions right.",
+		"Bartender Rush: best shift " + get_saved("bar_best") + " points, " + get_saved("stat_bar_shift") + " shifts.",
+		"Party cards played: " + get_saved("stat_party_card") + ". Spicy Dice rolls: " + get_saved("stat_dice_roll") + ".",
+		"Adult Trivia: " + get_saved("stat_trivia_right") + " right answers, best round " + get_saved("trivia_best") + " of 10.",
+		"Casino: " + get_saved("stat_casino_play") + " bets, " + get_saved("stat_casino_win") + " won. Biggest win: " + get_saved("biggest_win") + " tokens."
+	};
+	read_list("Your progress.", lines);
+}
+
+// ---- Sign in ----
+
+void use_account(Account@ a) {
+	@g_me = a;
+	g_folder = a.folder();
+	if (!directory_exists(g_root + "/players")) directory_create(g_root + "/players");
+	if (!directory_exists(g_folder)) directory_create(g_folder);
+	load_settings();
+	sound_master_volume = float(g_volume);
+	file_put_contents(last_account_path(), a.name);
+	load_progress();
+	if (get_saved("started") == 0) {
+		set_saved("started", 1);
+		set_saved("tokens", START_TOKENS);
+		set_saved("most_tokens", START_TOKENS);
+		save_progress();
+	}
+	// The signed-in player is always first in the party.
+	int at = g_players.find(a.name);
+	if (at > 0) g_players.remove_at(at);
+	if (at != 0) g_players.insert_at(0, a.name);
+	save_settings();
+}
+
+bool check_pin(Account@ a) {
+	if (a.pin_hash.empty()) return true;
+	for (int tries = 0; tries < 3; tries++) {
+		string pin = ask_text("PIN for " + a.name + ".", "", true);
+		if (pin.empty()) return false;
+		if (pin_hash(a.name, pin) == a.pin_hash) return true;
+		sfx("wrong");
+		say("That PIN is not right.", true);
+		wait(900);
+	}
+	return false;
+}
+
+Account@ new_account() {
+	string name = "";
+	if (system_is_mobile) {
+		menu@ nm = make_menu("Which name?" + nav_hint());
+		for (int i = 1; i <= 6; i++) {
+			string cand = "Player " + i;
+			if (@find_account(cand) == null) nm.add_item(cand, cand);
+		}
+		nm.add_item("Type a name with a keyboard", "type");
+		string c = run_menu(nm);
+		if (c == "") return null;
+		name = c == "type" ? ask_text("Your name:") : c;
+	} else name = ask_text("Type your name.");
+	if (name.empty()) return null;
+	if (name.length() > 24) name = name.substr(0, 24);
+	if (@find_account(name) != null) {
+		say("There is already a player called " + name + ". Choose them from the list to sign in.", true);
+		wait(1500);
+		return null;
+	}
+	Account a;
+	a.name = name;
+	if (yes_no("Hi " + name + "! Do you want a PIN, so only you can sign in as " + name + "?", "Yes, set a PIN", "No PIN")) {
+		string pin = ask_text("Type a PIN of 4 or more numbers or letters.", "", true);
+		if (pin.length() >= 4) {
+			string again = ask_text("Type the same PIN again.", "", true);
+			if (again == pin) a.pin_hash = pin_hash(name, pin);
+			else say("The PINs were not the same, so there is no PIN for now. You can add one in Player.", true);
+		} else if (!pin.empty()) say("That PIN is too short, so there is no PIN for now.", true);
+	}
+	g_accounts.insert_last(a);
+	save_accounts();
+	sfx("saved");
+	return a;
+}
+
+// The sign in screen. Returns false to quit.
+bool sign_in() {
+	load_accounts();
+	while (true) {
+		string last = file_exists(last_account_path()) ? file_get_contents(last_account_path()).trim_whitespace() : "";
+		menu@ m = make_menu(g_accounts.length() == 0 ? "Welcome! Make your player to begin. New players get " + START_TOKENS + " tokens." + nav_hint() : "Who is playing? Choose your name to sign in." + nav_hint());
+		int focus = 0;
+		for (uint i = 0; i < g_accounts.length(); i++) {
+			m.add_item(g_accounts[i].name + (g_accounts[i].pin_hash.empty() ? "" : ", has a PIN"), "" + i);
+			if (g_accounts[i].name == last) focus = i;
+		}
+		m.add_item(g_accounts.length() == 0 ? "Make my player" : "New player", "new");
+		m.add_item("Quit", "quit");
+		m.set_focused_item(focus, false);
+		m.focus_first_item = false;
+		string c = run_menu(m);
+		if (c == "" || c == "quit") return false;
+		Account@ a = null;
+		if (c == "new") @a = new_account();
+		else {
+			@a = g_accounts[parse_int(c)];
+			if (!check_pin(a)) continue;
+		}
+		if (@a == null) continue;
+		use_account(a);
+		sfx("game_start");
+		say("Signed in as " + a.name + ".", true);
+		wait(400);
+		award("welcome");
+		return true;
+	}
+	return false;
+}
+
+// Player menu: progress, sign out, PIN, remove. Returns true when signed out.
+bool player_menu() {
+	while (true) {
+		menu@ m = make_menu("Player: " + g_me.name + ". " + progress_summary() + nav_hint());
+		m.add_item("My progress", "progress");
+		m.add_item("Sign out, or switch player", "out");
+		m.add_item(g_me.pin_hash.empty() ? "Add a PIN" : "Change or remove my PIN", "pin");
+		m.add_item("Remove this player", "remove");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return false;
+		if (c == "progress") my_progress();
+		else if (c == "out") {
+			say("Signed out. Goodbye, " + g_me.name + ".", true);
+			@g_me = null;
+			wait(600);
+			return true;
+		} else if (c == "pin") {
+			if (!g_me.pin_hash.empty() && !check_pin(g_me)) continue;
+			if (!g_me.pin_hash.empty()) {
+				menu@ pm = make_menu("Your PIN." + nav_hint());
+				pm.add_item("Change my PIN", "change");
+				pm.add_item("Remove my PIN", "remove");
+				pm.add_item("Go back", "back");
+				string pc = run_menu(pm);
+				if (pc == "remove") {
+					g_me.pin_hash = "";
+					save_accounts();
+					sfx("saved");
+					say("Your PIN is removed.", true);
+					continue;
+				}
+				if (pc != "change") continue;
+			}
+			string pin = ask_text("Type a new PIN of 4 or more numbers or letters.", "", true);
+			if (pin.empty()) continue;
+			if (pin.length() < 4) {
+				say("That PIN is too short. Nothing changed.", true);
+				continue;
+			}
+			if (ask_text("Type the same PIN again.", "", true) != pin) {
+				say("The PINs were not the same. Nothing changed.", true);
+				continue;
+			}
+			g_me.pin_hash = pin_hash(g_me.name, pin);
+			save_accounts();
+			sfx("saved");
+			say("PIN saved.", true);
+		} else if (c == "remove") {
+			if (!check_pin(g_me)) continue;
+			if (!yes_no("Remove " + g_me.name + "? Their progress stays in their folder, but they leave the list.", "Yes, remove " + g_me.name, "No, keep me")) continue;
+			for (uint i = 0; i < g_accounts.length(); i++) {
+				if (g_accounts[i] is g_me) {
+					g_accounts.remove_at(i);
+					break;
+				}
+			}
+			save_accounts();
+			@g_me = null;
+			return true;
+		}
+	}
+	return false;
+}

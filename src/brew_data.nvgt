@@ -1,0 +1,175 @@
+// Brew Master Academy lessons: how wine, beer, mead, cider, sake, whiskey,
+// moonshine, vodka, rum, gin, brandy, tequila and limoncello are made.
+// Each step teaches one thing and has one question about it. The same
+// steps make the lesson, the quiz, and the Make a Batch game.
+
+class BrewStep {
+	string teach;
+	string q;
+	string right;
+	string[] wrong;
+}
+
+class Drink {
+	string id;
+	string name;
+	string kind;    // ferment, distill or infuse
+	string intro;
+	BrewStep@[] steps;
+}
+
+Drink@[] g_drinks;
+
+Drink@ drink(const string&in id, const string&in name, const string&in kind, const string&in intro) {
+	Drink d;
+	d.id = id;
+	d.name = name;
+	d.kind = kind;
+	d.intro = intro;
+	g_drinks.insert_last(d);
+	return d;
+}
+
+void st(Drink@ d, const string&in teach, const string&in q, const string&in right, const string&in wrongs) {
+	BrewStep s;
+	s.teach = teach;
+	s.q = q;
+	s.right = right;
+	s.wrong = wrongs.split("|");
+	d.steps.insert_last(s);
+}
+
+const string LEGAL_FERMENT = "Brewing beer, wine, mead and cider at home for yourself is legal in all 50 US states. Federal law allows up to 100 gallons a year for each adult, and 200 gallons for a home with two or more adults. You may not sell it. Other countries have their own rules.";
+const string LEGAL_DISTILL = "Safety and the law first. In the United States, distilling alcohol at home is against federal law without a federal permit, even just for yourself. Many other countries ban it too. This lesson teaches how distillers do it, as knowledge and as a game. Check your own laws before you ever try it for real.";
+const string LEGAL_INFUSE = "Good news: making liqueurs by soaking fruit or herbs in store-bought alcohol is legal at home in the United States, because nothing is distilled.";
+
+// Steps every distilled drink shares.
+void still_safety(Drink@ d) {
+	st(d, "Safety: a still makes alcohol vapor, which catches fire easily. Run it with good air flow, never leave it alone while it runs, keep a fire extinguisher close, and never use an open flame indoors.", "Which is a safe habit when running a still?", "Never leave it alone, and keep a fire extinguisher close", "Run it in a closed closet to keep the smell in|Leave it running overnight|Use a candle to check for leaks");
+	st(d, "Build the still from copper or stainless steel. Never use plastic, lead solder, or an old car radiator: they can put poison in the drink.", "What should a still be made of?", "Copper or stainless steel", "Plastic buckets and tubing|An old car radiator|Anything joined with lead solder");
+}
+
+void cuts(Drink@ d) {
+	st(d, "The first liquid out is the foreshots. It holds acetone and much of the methanol, which can cause blindness. Throw it away. On a small hobby still, a common rule is about 150 milliliters for every 5 gallons of wash.", "What do you do with the foreshots, the very first liquid out?", "Throw them away", "Drink them, they are the strongest|Save them for the barrel|Mix them into the hearts");
+	st(d, "Next come the heads. They smell sharp, like nail polish or solvent. Set them aside in small jars.", "What do heads smell like?", "Sharp, like nail polish or solvent", "Sweet, like candy|Like wet cardboard|Like nothing at all");
+	st(d, "Then the hearts: clean, sweet and smooth. This is the part you keep. Collecting in many small jars lets you smell and choose your cuts.", "Which part of the run do you keep for drinking?", "The hearts", "The foreshots|The tails|The leftover liquid in the pot");
+	st(d, "Last come the tails: oily, with a wet cardboard or wet dog smell. Set them aside. Many distillers add saved heads and tails, called feints, to their next run.", "What smell tells you the tails have started?", "Oily, like wet cardboard", "Fresh flowers|Nail polish|Fresh baked bread");
+}
+
+void load_drinks() {
+	g_drinks.resize(0);
+	Drink@ d;
+
+	@d = drink("red", "Red Wine", "ferment", "Red wine is fermented grape juice, left on the dark grape skins.");
+	st(d, "Clean and sanitize everything that will touch the wine: buckets, spoons, tubes, bottles. Wild bacteria can turn wine into vinegar.", "Before you touch the grapes, what comes first?", "Clean and sanitize all the equipment", "Taste the grapes for luck|Warm the yeast in the microwave|Add sugar to an empty bucket");
+	st(d, "Crush the grapes and take off the stems. For red wine, keep the skins in. The color and the tannin come from the skins.", "Where does red wine get its color?", "From the grape skins", "From the juice inside the grape|From the oak barrel|From food coloring");
+	st(d, "Measure the sugar with a hydrometer. A starting reading, called specific gravity, of about 1.090 makes about 12 to 13 percent alcohol.", "Which tool measures the sugar in the juice?", "A hydrometer", "A thermometer|A barometer|An airlock");
+	st(d, "Add one crushed Campden tablet for each gallon. It knocks out wild yeast and bacteria. Wait about 24 hours before adding your yeast.", "After adding Campden tablets, how long do you wait before adding yeast?", "About 24 hours", "No time at all|One week|One month");
+	st(d, "Sprinkle in a wine yeast. Red wine likes to ferment warm, about 70 to 85 degrees Fahrenheit.", "What temperature suits red wine fermenting?", "70 to 85 degrees Fahrenheit", "35 to 45 degrees Fahrenheit|120 to 140 degrees Fahrenheit|Below freezing");
+	st(d, "The skins float up into a cap. Punch the cap back down into the juice two or three times a day, so it stays wet and does not spoil.", "What do you do with the floating cap of skins?", "Punch it down into the juice a few times a day", "Scoop it out on the first day|Leave it dry on top|Stir flour into it");
+	st(d, "After about 5 to 7 days, press the wine off the skins and siphon it into a glass jug called a carboy, with an airlock on top. Siphoning wine off its sediment is called racking.", "What is racking?", "Siphoning wine off the sediment into a clean container", "Putting bottles on a wine rack|Shaking the carboy|Adding more grapes");
+	st(d, "Let it finish and clear for months, racking every two or three months. It is done when the hydrometer stays the same for several days, around 0.995. Bottle it, and give reds at least 6 more months.", "How do you know fermenting is finished?", "The hydrometer reading stays the same for several days", "The bubbles get louder|The wine turns purple|The cork pops out");
+
+	@d = drink("white", "White Wine", "ferment", "White wine is grape juice fermented without the skins, so it stays pale and fresh.");
+	st(d, "Sanitize everything first. Clean gear is the difference between wine and vinegar.", "Why sanitize the gear?", "To keep out bacteria that make vinegar", "To make the wine sweeter|To add color|It does not matter");
+	st(d, "Crush and press white grapes right away, taking the juice off the skins, so the wine stays pale.", "For white wine, when do you take the juice off the skins?", "Right away, before fermenting", "After a month|Never|After bottling");
+	st(d, "Let the juice settle overnight somewhere cold, then siphon the clear juice off the solids at the bottom.", "Why let the juice settle cold overnight?", "So you can siphon clear juice off the solids", "To freeze the yeast|To turn it red|To make it fizzy");
+	st(d, "Add yeast and ferment cool, about 55 to 65 degrees Fahrenheit. Cool fermenting keeps the fruity, flowery smells.", "Why ferment white wine cool?", "To keep the fruity and flowery smells", "To make it stronger than whiskey|To turn it red|So it finishes in one hour");
+	st(d, "Rack it into a carboy with an airlock. An airlock lets carbon dioxide out but keeps air and bugs out.", "What does an airlock do?", "Lets gas out, and keeps air and bugs out", "Pumps air in|Measures the alcohol|Keeps the wine warm");
+	st(d, "Clear it, stabilize it, and bottle it after 3 to 6 months. Most white wines taste best young, within a year or two.", "When do most white wines taste best?", "Fairly young, within a year or two", "After 50 years|Before fermenting|Only frozen");
+
+	@d = drink("beer", "Beer", "ferment", "Beer is brewed from malted grain, hops, water and yeast. This is an all-grain ale.");
+	st(d, "Crush malted barley and soak it in hot water at about 152 degrees Fahrenheit for an hour. This is the mash. Enzymes in the malt turn starch into sugar.", "What temperature is a typical mash?", "About 152 degrees Fahrenheit", "About 212 degrees, boiling|About 40 degrees|About 100 degrees");
+	st(d, "Rinse the grain with water at about 168 to 170 degrees to collect all the sweet liquid. This rinse is called sparging. The sweet liquid is called wort.", "What is the sweet liquid from the mash called?", "Wort", "Must|Mead|Lees");
+	st(d, "Boil the wort for 60 minutes. Hops added at the start give bitterness. Hops added near the end give smell and flavor.", "Hops added at the start of the boil mostly give what?", "Bitterness", "Color|Alcohol|Fizz");
+	st(d, "Cool the wort fast to about 65 to 70 degrees. Quick cooling keeps bacteria out, and hot wort would kill the yeast.", "Why cool the wort quickly?", "To keep bacteria out and protect the yeast", "To make it boil again|To add hops|To remove the alcohol");
+	st(d, "Pour it into a sanitized fermenter, shake it to add air, add ale yeast, and ferment at 64 to 68 degrees for one to two weeks.", "What temperature suits most ale yeast?", "64 to 68 degrees Fahrenheit", "90 to 100 degrees|32 degrees|150 degrees");
+	st(d, "To bottle, stir in priming sugar, about three quarters of a cup of corn sugar for 5 gallons, then cap the bottles. Wait two weeks for the fizz. Too much sugar makes bottles explode.", "Too much priming sugar can cause what?", "Exploding bottles", "Flat beer|Purple beer|More bitterness");
+
+	@d = drink("mead", "Mead", "ferment", "Mead is honey wine, maybe the oldest alcoholic drink of all.");
+	st(d, "Mix about 3 pounds of honey with each gallon of water for a standard mead.", "About how much honey goes in each gallon?", "About 3 pounds", "One spoonful|20 pounds|No honey, only sugar");
+	st(d, "Do not boil the honey. Warm water is enough to mix it. Boiling drives off the honey's delicate smell.", "Should you boil the honey?", "No, warm water to mix is enough", "Yes, for three hours|Yes, until it burns|Only in a microwave");
+	st(d, "Honey has few of the nutrients yeast needs, so add yeast nutrient in small doses over the first few days. This is called staggered nutrient additions.", "Why add yeast nutrient to mead?", "Honey lacks nutrients the yeast needs", "To turn it blue|To stop fermenting|Only for bubbles");
+	st(d, "Add a wine yeast, like 71B, and ferment at about 60 to 70 degrees Fahrenheit.", "What temperature suits mead?", "About 60 to 70 degrees Fahrenheit", "100 to 110 degrees|Below freezing|200 degrees");
+	st(d, "In the first week, stir gently each day to let out carbon dioxide, which stresses the yeast. This is called degassing.", "Why stir mead in the first week?", "To let out carbon dioxide", "To add sugar|To freeze it|To read the label");
+	st(d, "Then be patient. Mead usually needs 6 months to a year or more to turn smooth.", "How long does mead usually need to age?", "6 months to a year or more", "One hour|One day|No aging ever");
+
+	@d = drink("cider", "Hard Cider", "ferment", "Hard cider is fermented apple juice, and one of the easiest drinks to make.");
+	st(d, "Use fresh apple juice or cider with no preservatives. Potassium sorbate or sodium benzoate in the juice will stop the yeast.", "What in store juice can stop fermenting?", "Preservatives like potassium sorbate", "Vitamin C|Apple pulp|Water");
+	st(d, "For fresh pressed juice, add one Campden tablet per gallon to knock back wild yeast and bacteria, and wait 24 hours.", "What does a Campden tablet do in fresh cider?", "Knocks back wild yeast and bacteria", "Adds sweetness|Adds color|Adds alcohol");
+	st(d, "Add cider yeast or champagne yeast and ferment cool, about 60 to 65 degrees, for two to four weeks.", "About how long does cider ferment?", "2 to 4 weeks", "2 hours|2 years|2 minutes");
+	st(d, "When bubbling stops and the hydrometer reads around 1.000 or a bit lower, rack the cider off the sediment.", "When do you rack the cider?", "When bubbling stops and the reading is near 1.000", "On the first day|Before adding yeast|Never");
+	st(d, "For fizz, add a little priming sugar at bottling. Never sweeten it at bottling without stabilizing or pasteurizing first: the yeast eats the sugar and bottles can explode.", "Why is sweetening cider at bottling risky?", "Yeast eats the sugar and bottles can explode", "It instantly becomes vinegar|It turns orange|Nothing ever happens");
+
+	@d = drink("sake", "Sake", "ferment", "Sake is Japanese rice wine, brewed a little like beer.");
+	st(d, "Sake starts with rice polished to take off the outer layer. The more it is polished, the cleaner and more delicate the taste.", "Why is sake rice polished?", "For a cleaner, more delicate taste", "To make it purple|To add bubbles|To make it bitter");
+	st(d, "Rice has starch, not sugar. A mold called koji is grown on steamed rice to turn the starch into sugar.", "What turns the rice starch into sugar for sake?", "Koji mold", "Hops|Grape skins|Oak barrels");
+	st(d, "Make a yeast starter, called shubo or moto, from koji, steamed rice, water and yeast.", "What is shubo?", "The yeast starter", "The rice polisher|The finished bottle|A sake cup");
+	st(d, "Add more rice, koji and water in three stages over four days. This is called sandan shikomi, and it keeps the yeast strong.", "How is the main batch built up?", "In three stages", "All at once|In twenty stages|It is never added");
+	st(d, "Starch turns into sugar and sugar into alcohol at the same time. This is why sake can reach about 18 to 20 percent alcohol.", "About how strong can sake get from fermenting?", "18 to 20 percent", "2 percent|60 percent|95 percent");
+	st(d, "Ferment cool, around 50 to 59 degrees Fahrenheit, for weeks. Then press, filter, pasteurize, and let it rest.", "What temperature suits sake fermenting?", "Around 50 to 59 degrees Fahrenheit", "Around 100 degrees|Boiling|Below zero");
+
+	@d = drink("bourbon", "Bourbon Whiskey", "distill", "Bourbon is an American whiskey made mostly from corn and aged in new charred oak.");
+	st(d, "Bourbon must be at least 51 percent corn. A classic recipe, called a mash bill, is about 70 percent corn, 15 percent rye and 15 percent malted barley.", "Bourbon must be at least how much corn?", "51 percent", "10 percent|100 percent|25 percent");
+	st(d, "Cook the cracked corn near 190 degrees to open up its starch. Cool to about 150 degrees and add the malted barley, whose enzymes turn starch into sugar.", "Why add malted barley to the corn?", "Its enzymes turn starch into sugar", "For red color|For bubbles|To make it legal");
+	st(d, "Cool the mash to about 80 degrees, add yeast, and ferment for 3 to 5 days. This makes a beer-like wash of about 8 to 10 percent alcohol.", "About how strong is the fermented wash?", "About 8 to 10 percent", "About 60 percent|About 1 percent|About 95 percent");
+	still_safety(d);
+	cuts(d);
+	st(d, "By law, bourbon comes off the still at no more than 160 proof, and goes into the barrel at no more than 125 proof. In the United States, proof is twice the alcohol percentage.", "In the United States, what is proof?", "Twice the alcohol percentage", "Half the alcohol percentage|The same as the percentage|Ten times the percentage");
+	st(d, "Bourbon must age in new, charred oak containers. The char gives it color and flavors like vanilla and caramel. Straight bourbon ages at least 2 years.", "What must bourbon age in?", "New charred oak", "Old plastic jugs|Stainless steel|Glass jars");
+
+	@d = drink("moonshine", "Moonshine", "distill", "Moonshine is clear, unaged whiskey, named for being made by moonlight to hide from the tax man.");
+	st(d, "Many moonshine recipes use cracked corn plus plain sugar. The sugar gives more alcohol, and the corn gives the flavor.", "Why do many moonshine recipes add sugar to the corn?", "The sugar gives more alcohol", "To make it blue|To stop fermenting|To age it faster");
+	st(d, "Ferment the mash with yeast for about a week, until it stops bubbling and tastes dry, not sweet.", "How do you know the moonshine mash is done fermenting?", "It stops bubbling and tastes dry", "It starts glowing|It turns solid|After one hour");
+	still_safety(d);
+	cuts(d);
+	st(d, "Moonshine is not aged. Add clean water slowly to bring it to drinking strength, around 80 to 100 proof, and let it rest a few days to settle.", "What strength is moonshine usually cut to?", "About 80 to 100 proof", "About 190 proof|About 10 proof|It is never cut");
+
+	@d = drink("vodka", "Vodka", "distill", "Vodka is a clean, neutral spirit that can be made from almost anything that ferments.");
+	st(d, "Vodka can be made from grain, potatoes, grapes, or even sugar. Wheat and rye are the most common.", "Which can vodka be made from?", "Grain, potatoes or grapes", "Only potatoes|Only rice|Only apples");
+	st(d, "Potatoes are all starch, so they are cooked and mashed, and enzymes are added to turn the starch into sugar before the yeast can work.", "What must happen to potato starch before fermenting?", "Enzymes turn it into sugar", "Nothing, yeast eats starch|It is frozen|It is turned into salt");
+	still_safety(d);
+	st(d, "Vodka is distilled to very high strength, at least 95 percent alcohol, 190 proof, in a tall column or reflux still. That takes away most flavor.", "How strong is vodka when it comes off the still in the US?", "At least 95 percent, 190 proof", "About 20 percent|About 50 percent|About 5 percent");
+	st(d, "Vodka is often filtered through charcoal to make it even smoother.", "What is vodka often filtered through?", "Charcoal", "Sand and gravel|Paper towels|Cheese cloth only");
+	st(d, "Pure water brings it down to about 40 percent, 80 proof, for bottling. Vodka is not aged.", "What strength is most vodka bottled at?", "About 40 percent, 80 proof", "About 95 percent|About 10 percent|About 70 percent");
+
+	@d = drink("rum", "Rum", "distill", "Rum is distilled from sugar cane, the pirate's favorite.");
+	st(d, "Rum is made from sugar cane products: molasses, fresh cane juice, or cane syrup. Most rum uses molasses.", "What do most rums start from?", "Molasses", "Potatoes|Grapes|Barley");
+	st(d, "Mix molasses with water and ferment it. Light rums ferment in a day or two. Heavy, funky rums can ferment for weeks.", "Which ferments longer?", "Heavy, funky rums", "Light rums|They are the same|Rum is never fermented");
+	still_safety(d);
+	st(d, "Jamaican style rum often uses dunder, the leftover liquid from earlier runs, to add big fruity, funky flavor.", "What is dunder?", "Leftover liquid from earlier runs, used for flavor", "A type of barrel|A cocktail|A pirate's hat");
+	st(d, "Pot stills make heavier, tastier rum. Column stills make lighter rum. Both still need clean cuts.", "Which still makes heavier, more flavorful rum?", "A pot still", "A column still|A plastic still|A teapot");
+	st(d, "Age it in oak barrels for gold and dark rum. Hot islands age rum fast. White rum is often filtered after aging. Spiced rum adds vanilla, cinnamon and allspice.", "What gives gold and dark rum its color?", "Aging in oak barrels", "Adding chocolate|The sunlight|Red grape skins");
+
+	@d = drink("gin", "Gin", "distill", "Gin is a neutral spirit flavored with juniper berries and other botanicals.");
+	st(d, "Gin starts with a clean, neutral spirit, much like vodka.", "What does gin start as?", "A neutral spirit, much like vodka", "Red wine|Beer|Whiskey from a barrel");
+	st(d, "Juniper berries must lead the flavor. Juniper is what makes gin, gin.", "Which botanical must lead the flavor in gin?", "Juniper berries", "Strawberries|Coffee beans|Garlic");
+	st(d, "Other common botanicals are coriander seed, angelica root, orris root, and citrus peel.", "Which is a common gin botanical?", "Coriander seed", "Beef jerky|Chocolate chips|Popcorn");
+	st(d, "Distillers run the neutral spirit through the still again with the botanicals, either soaking in the pot or in a basket where the vapor passes through.", "Where can botanicals go during distilling?", "In the pot or in a vapor basket", "In the bottle cap|In the barrel only|Nowhere");
+	st(d, "London dry gin gets all its flavor from distilling. Only water may be added afterward. It does not have to be made in London.", "Does London dry gin have to be made in London?", "No, it is a style, not a place", "Yes, only in London|Only in Paris|Only on a Tuesday");
+	st(d, "At home, a legal compound gin is made by soaking juniper and botanicals in store-bought vodka for a day or two, then straining. No still needed.", "How can you make a legal gin at home?", "Soak botanicals in store-bought vodka, then strain", "Distill it in the bathtub|Ferment juniper in beer|Freeze vodka with pine needles");
+
+	@d = drink("brandy", "Brandy and Cognac", "distill", "Brandy is distilled wine. Cognac is the most famous brandy.");
+	st(d, "Brandy is made by distilling wine, or other fermented fruit juice.", "What is brandy distilled from?", "Wine or fermented fruit", "Beer|Potatoes|Honey");
+	st(d, "Cognac must come from the Cognac region of France, mostly from Ugni Blanc grapes, and is distilled twice in copper pot stills.", "How many times is cognac distilled?", "Twice, in copper pot stills", "Once in plastic|Ten times|Never");
+	still_safety(d);
+	st(d, "Cognac ages in French oak barrels for at least 2 years.", "What does cognac age in?", "French oak barrels", "Steel tanks only|Clay pots|Glass jugs");
+	st(d, "Cognac ages: VS at least 2 years, VSOP at least 4 years, XO at least 10 years.", "Which cognac is aged the longest?", "XO", "VS|VSOP|They are all the same");
+	st(d, "Fruit brandies are made too: Calvados is apple brandy from Normandy, and pear brandy is famous in Switzerland and Germany.", "What is Calvados made from?", "Apples", "Grapes|Corn|Agave");
+
+	@d = drink("tequila", "Tequila", "distill", "Tequila is made from the heart of the blue agave plant in Mexico.");
+	st(d, "Tequila must be made from blue Weber agave, in certain parts of Mexico, mostly the state of Jalisco.", "Which plant is tequila made from?", "Blue Weber agave", "Cactus|Sugar cane|Corn");
+	st(d, "Agave takes about 5 to 8 years or more to grow. Workers called jimadores cut off the spiky leaves to get the heart, called the pina.", "What is the heart of the agave called?", "The pina", "The cob|The grape|The bulb");
+	st(d, "Pinas are cooked in brick ovens or steam autoclaves to turn their starches into sugar. Mezcal cooks them in earth pits, which gives a smoky taste.", "Why does mezcal taste smoky?", "The agave is cooked in earth pits", "Smoke is added from a can|It ages in tires|It is made from coal");
+	st(d, "The cooked agave is crushed, and the juice is fermented, then distilled at least twice.", "How many times is tequila distilled?", "At least twice", "Never|Exactly once|Twenty times");
+	still_safety(d);
+	st(d, "Blanco is unaged or rested up to 2 months. Reposado ages 2 to 12 months in oak. Anejo ages 1 to 3 years. Extra anejo ages more than 3 years.", "How long is reposado tequila aged?", "2 to 12 months", "No time at all|10 years|1 day");
+	st(d, "100 percent agave tequila uses only agave sugar. Mixto tequila must be at least 51 percent agave, with other sugars making up the rest.", "How much agave must mixto tequila have?", "At least 51 percent", "At least 5 percent|100 percent|None");
+
+	@d = drink("limoncello", "Limoncello", "infuse", "Limoncello is a sweet Italian lemon liqueur, and one you can legally make at home.");
+	st(d, "Peel about 10 lemons, taking only the yellow zest. Leave the white pith, because it is bitter.", "Which part of the lemon peel do you use?", "Only the yellow zest", "The white pith|The seeds|The whole lemon with juice");
+	st(d, "Soak the peels in a bottle of high proof vodka or grain alcohol, in a cool, dark place, for one to four weeks.", "How long do the peels soak?", "One to four weeks", "One minute|Ten years|One hour");
+	st(d, "Make a simple syrup: dissolve sugar in warm water, and let it cool.", "What is simple syrup?", "Sugar dissolved in water", "Honey and vinegar|Lemon juice and salt|Milk and sugar");
+	st(d, "Strain out the peels, and mix the lemony alcohol with the cooled syrup.", "What do you do after soaking?", "Strain out the peels and mix in the syrup", "Boil it|Add yeast|Bury it in the yard");
+	st(d, "Rest it for about a week, then keep it in the freezer. Serve it ice cold in small glasses.", "How is limoncello served?", "Ice cold, in small glasses", "Boiling hot|With ketchup|In a big beer mug");
+}

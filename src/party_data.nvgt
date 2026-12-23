@@ -1,0 +1,297 @@
+// Cards for the other party games. All written for Creative Adults X.
+// Dares are naughty but safe: nothing dangerous, nothing illegal, nothing
+// with strangers. Anyone may skip any card.
+
+string[] g_never = {
+	"Never have I ever sent a nude photo.",
+	"Never have I ever had sex in a car.",
+	"Never have I ever faked an orgasm.",
+	"Never have I ever skinny dipped.",
+	"Never have I ever had a one-night stand.",
+	"Never have I ever been walked in on during sex.",
+	"Never have I ever used a sex toy.",
+	"Never have I ever had sex outdoors.",
+	"Never have I ever kissed someone whose name I didn't know.",
+	"Never have I ever hooked up with a coworker.",
+	"Never have I ever had a threesome.",
+	"Never have I ever joined the mile high club.",
+	"Never have I ever done a strip tease for someone.",
+	"Never have I ever had a sex dream about someone in this room.",
+	"Never have I ever sexted the wrong person.",
+	"Never have I ever been handcuffed, for fun or otherwise.",
+	"Never have I ever watched porn with a partner.",
+	"Never have I ever lied about how many people I've slept with.",
+	"Never have I ever had sex in a public bathroom.",
+	"Never have I ever hooked up with an ex after breaking up.",
+	"Never have I ever done the walk of shame.",
+	"Never have I ever made a sex tape.",
+	"Never have I ever had a friends-with-benefits arrangement.",
+	"Never have I ever been to a strip club.",
+	"Never have I ever kissed someone of the same sex.",
+	"Never have I ever had sex on the first date.",
+	"Never have I ever role played in the bedroom.",
+	"Never have I ever been spanked and liked it.",
+	"Never have I ever slept with someone more than 10 years older or younger.",
+	"Never have I ever had phone sex.",
+	"Never have I ever bought lingerie I never wore.",
+	"Never have I ever thrown up from drinking too much.",
+	"Never have I ever woken up not knowing where I was.",
+	"Never have I ever drunk-texted an ex.",
+	"Never have I ever peed in a pool.",
+	"Never have I ever gone a whole day without underwear.",
+	"Never have I ever been caught masturbating.",
+	"Never have I ever had sex in my parents' house.",
+	"Never have I ever had a crush on a friend's partner.",
+	"Never have I ever kissed more than one person in one night.",
+	"Never have I ever used food in the bedroom.",
+	"Never have I ever been tied up.",
+	"Never have I ever flashed someone.",
+	"Never have I ever had sex in a swimming pool or hot tub.",
+	"Never have I ever lied to get out of a second date.",
+	"Never have I ever made out in a movie theater.",
+	"Never have I ever had sex more than five times in one day.",
+	"Never have I ever googled how to do something in bed.",
+	"Never have I ever been to a nude beach.",
+	"Never have I ever said I love you just to get laid."
+};
+
+string[] g_truths = {
+	"What is your biggest turn-on?",
+	"What is your biggest turn-off?",
+	"Where is the strangest place you've had sex?",
+	"What's your favorite sex position?",
+	"Who in this room would you most like to kiss?",
+	"What's the most embarrassing thing that happened to you during sex?",
+	"What's your wildest fantasy you've never told anyone?",
+	"How old were you when you lost your virginity?",
+	"What's the naughtiest text you've ever sent?",
+	"Have you ever had a crush on a friend's partner? Who?",
+	"What's the longest you've gone without sex?",
+	"What's one thing you'd love to try in bed?",
+	"What's the worst date you've ever been on?",
+	"What's your most secret kink?",
+	"Have you ever been caught in the act? What happened?",
+	"What's the dirtiest thing you've ever said in bed?",
+	"Rate your own kissing skills from one to ten.",
+	"What's the most money you've spent on a date that went nowhere?",
+	"What body part do you notice first on someone?",
+	"Have you ever faked it? Why?",
+	"What's the drunkest you've ever been?",
+	"What's your guilty pleasure porn category?",
+	"Who was your most embarrassing celebrity crush?",
+	"What's the most romantic thing anyone has done for you?",
+	"Have you ever slept with someone just to get over someone else?",
+	"What's the biggest lie you've told a partner?",
+	"What's the sexiest thing someone can wear?",
+	"What's the best sex you've ever had, and why?",
+	"Would you rather be dominant or submissive?",
+	"What's something you've done that you hope your parents never find out?",
+	"Have you ever sent a nude? Did it go to the right person?",
+	"What's the most people you've kissed in one night?",
+	"What's a sound you make that you're embarrassed by?",
+	"If you had to sleep with someone in this room, who would it be?",
+	"What is the dumbest thing you've done while drunk?",
+	"Spill it: your number. How many people have you slept with?",
+	"What's your go-to move for seducing someone?",
+	"What's the most awkward sexual moment you've had?",
+	"Have you ever had a sex dream about a coworker? Describe it.",
+	"What's the weirdest thing that turns you on?"
+};
+
+string[] g_dares = {
+	"Give the player on your left a 30-second shoulder massage.",
+	"Do your sexiest dance for 30 seconds.",
+	"Moan as loudly and dramatically as you can for 10 seconds.",
+	"Whisper something dirty into the ear of the player on your right.",
+	"Read the last text you sent, out loud.",
+	"Take off one piece of clothing. Socks count.",
+	"Let the group choose a new nickname for you, and use it all game.",
+	"Do your best impression of a porn star introducing themselves.",
+	"Kiss the player of your choice on the cheek.",
+	"Speak only in a seductive voice until your next turn.",
+	"Show the group the last photo you took.",
+	"Lick your lips seductively at each player, one by one.",
+	"Give a lap dance to a chair, with feeling.",
+	"Describe your last hookup using only food words.",
+	"Let the player on your left give you a hickey on the arm. Or take a drink.",
+	"Send a flirty text to the last person you texted. Or take two drinks.",
+	"Act out your favorite sex position, fully clothed, on the floor.",
+	"Do 10 sexy push-ups while saying oh yeah each time.",
+	"Fake an orgasm for the group. Make it believable.",
+	"Let the group look through your search history for 30 seconds.",
+	"Suck on a finger, an ice cube or a lollipop as seductively as you can.",
+	"Hold eye contact with the player on your right for 30 seconds without laughing.",
+	"Talk dirty to an object in the room for 20 seconds.",
+	"Pick someone to blindfold you, then guess who touches your hand.",
+	"Do a strip tease, taking off only your shoes, as slowly as possible.",
+	"Kiss your own hand like it's the love of your life for 15 seconds.",
+	"Tell the group your best pickup line, and use it on someone.",
+	"Let someone draw something naughty on your arm with a pen.",
+	"Put an ice cube down your shirt and leave it there until it melts.",
+	"Describe in detail what you'd do on a dream date with the person across from you.",
+	"Spank yourself three times and say thank you each time.",
+	"Swap a piece of clothing with the player on your left.",
+	"Make up a short dirty poem about the player on your right.",
+	"Bark like a dog, then purr like a cat, at the player of your choice.",
+	"Let the group decide your next drink.",
+	"Sit on the lap of the player of your choice until your next turn, if they say yes.",
+	"Imitate how you think someone in this room acts in bed.",
+	"Pretend to seduce the nearest piece of furniture.",
+	"Do a body shot, or let someone do one off your wrist. Water is fine too.",
+	"Call a friend and tell them you've joined a nudist colony."
+};
+
+string[] g_wyr = {
+	"Would you rather have sex with the lights always on, or always off?",
+	"Would you rather only have sex in the morning, or only at night?",
+	"Would you rather be really loud in bed, or totally silent?",
+	"Would you rather give up sex for a year, or give up alcohol for a year?",
+	"Would you rather have a partner who's amazing in bed but boring, or exciting but bad in bed?",
+	"Would you rather have your parents walk in on you, or walk in on your parents?",
+	"Would you rather sext your boss by accident, or your grandmother?",
+	"Would you rather be tied up, or do the tying?",
+	"Would you rather only have quickies, or only have marathon sessions?",
+	"Would you rather have sex on a beach, or in a fancy hotel?",
+	"Would you rather your sex life be made into a movie, or a podcast?",
+	"Would you rather have a threesome, or watch one?",
+	"Would you rather be famous for your looks, or for being great in bed?",
+	"Would you rather never kiss again, or never have sex again?",
+	"Would you rather date someone with a foot fetish, or someone who's into role play?",
+	"Would you rather have your browser history made public, or your text messages?",
+	"Would you rather sleep with your celebrity crush once, or your ideal partner forever?",
+	"Would you rather have a one-night stand with a stranger, or with an ex?",
+	"Would you rather your partner wear lingerie, or nothing at all?",
+	"Would you rather be caught having sex in public, or caught masturbating at home?",
+	"Would you rather always have to moan, or never be allowed to make a sound?",
+	"Would you rather only drink wine forever, or only drink beer forever?",
+	"Would you rather have a hangover every morning, or never be able to get drunk?",
+	"Would you rather do it in a hot tub, or on a waterbed?",
+	"Would you rather have unlimited free drinks, or unlimited free massages?",
+	"Would you rather date a stripper, or be a stripper?",
+	"Would you rather have morning breath forever, or always smell like garlic?",
+	"Would you rather your partner be into spanking, or into tickling?",
+	"Would you rather lose your virginity again, or redo your worst date?",
+	"Would you rather skinny dip in a lake, or streak across a football field?",
+	"Would you rather have your first kiss over again, or your last breakup?",
+	"Would you rather kiss the person to your left, or the person to your right?",
+	"Would you rather be dominant all the time, or submissive all the time?",
+	"Would you rather have sex in an elevator, or on a plane?",
+	"Would you rather your partner talk dirty, or sing during sex?",
+	"Would you rather date someone hairy, or someone with no hair at all?",
+	"Would you rather be terrible at kissing, or terrible at everything else in bed?",
+	"Would you rather always be horny, or never be horny?",
+	"Would you rather get a lap dance from your boss, or give one?",
+	"Would you rather tell everyone your number, or your weirdest kink?"
+};
+
+string[] g_likely = {
+	"Who is most likely to have a secret adult website?",
+	"Who is most likely to hook up at a wedding?",
+	"Who is most likely to get arrested for public nudity?",
+	"Who is most likely to have a sex tape leak?",
+	"Who is most likely to marry someone they met in a bar?",
+	"Who is most likely to get married in Las Vegas by accident?",
+	"Who is most likely to have the most exes?",
+	"Who is most likely to sleep with their boss?",
+	"Who is most likely to have a secret kink?",
+	"Who is most likely to join a nudist colony?",
+	"Who is most likely to fall asleep during sex?",
+	"Who is most likely to drunk dial an ex tonight?",
+	"Who is most likely to do a strip tease on a table?",
+	"Who is most likely to own handcuffs?",
+	"Who is most likely to have the loudest neighbors complain?",
+	"Who is most likely to get a naughty tattoo?",
+	"Who is most likely to have had sex in a church?",
+	"Who is most likely to cry after sex?",
+	"Who is most likely to be a swinger?",
+	"Who is most likely to go home with a stranger tonight?",
+	"Who is most likely to have a sugar daddy or sugar mama?",
+	"Who is most likely to get kicked out of a bar?",
+	"Who is most likely to wake up somewhere strange?",
+	"Who is most likely to be the best kisser in the room?",
+	"Who is most likely to have the biggest toy collection?",
+	"Who is most likely to send a nude by accident?",
+	"Who is most likely to have a threesome?",
+	"Who is most likely to get caught in the act?",
+	"Who is most likely to become a stripper?",
+	"Who is most likely to talk dirty in a funny accent?",
+	"Who is most likely to throw up at the party?",
+	"Who is most likely to lie about their number?",
+	"Who is most likely to have a crush on someone in this room?",
+	"Who is most likely to fake it?",
+	"Who is most likely to make the first move?",
+	"Who is most likely to brew their own beer in the bathtub?",
+	"Who is most likely to sleep with an ex again?",
+	"Who is most likely to have a one-night stand on vacation?",
+	"Who is most likely to forget their safe word?",
+	"Who is most likely to be the wild one at the retirement home?"
+};
+
+string[] g_dice_actions = {"Kiss", "Lick", "Nibble", "Massage", "Blow softly on", "Tickle", "Caress", "Squeeze", "Kiss and nibble", "Trace your finger along"};
+string[] g_dice_parts = {"the neck", "an ear", "the lips", "an inner thigh", "the belly", "the lower back", "the chest", "the fingers", "the butt", "anywhere you choose"};
+string[] g_dice_times = {"for 10 seconds", "for 20 seconds", "for 30 seconds", "for 45 seconds", "for a whole minute", "until they say stop"};
+
+class TriviaQ {
+	string q;
+	string right;
+	string[] wrong;
+}
+
+TriviaQ@[] g_trivia;
+
+void tq(const string&in q, const string&in right, const string&in wrongs) {
+	TriviaQ t;
+	t.q = q;
+	t.right = right;
+	t.wrong = wrongs.split("|");
+	g_trivia.insert_last(t);
+}
+
+void load_trivia() {
+	g_trivia.resize(0);
+	tq("What is the medical name for a hangover?", "Veisalgia", "Hepatitis|Vertigo|Insomnia");
+	tq("Which organ breaks down most of the alcohol you drink?", "The liver", "The heart|The kidneys|The stomach");
+	tq("About how long does the body take to process one standard drink?", "About one hour", "About five minutes|About one day|About one week");
+	tq("In the United States, a standard drink has about how much pure alcohol?", "14 grams", "1 gram|50 grams|100 grams");
+	tq("What does ABV on a bottle stand for?", "Alcohol by volume", "Alcohol before vodka|Average bottle value|Always be vibing");
+	tq("Which country drinks the most beer per person?", "The Czech Republic", "The United States|Australia|Japan");
+	tq("Real Champagne must come from which country?", "France", "Italy|Spain|Germany");
+	tq("Prosecco comes from which country?", "Italy", "France|Portugal|Greece");
+	tq("Kirsch is a brandy made from which fruit?", "Cherries", "Bananas|Plums|Lemons");
+	tq("Which ancient Indian book is famous for sex positions?", "The Kama Sutra", "The Odyssey|The Art of War|The Canterbury Tales");
+	tq("The word aphrodisiac comes from which goddess?", "Aphrodite, Greek goddess of love", "Athena|Hera|Persephone");
+	tq("Which seafood, eaten raw on the half shell, is a famous aphrodisiac?", "Oysters", "Shrimp|Tuna|Crab legs");
+	tq("Viagra was first tested as a treatment for what?", "A heart condition called angina", "Baldness|Headaches|Hiccups");
+	tq("What is the fear of being naked called?", "Gymnophobia", "Arachnophobia|Claustrophobia|Acrophobia");
+	tq("What gas makes beer and Champagne fizzy?", "Carbon dioxide", "Oxygen|Helium|Nitrogen only");
+	tq("What is the legal drinking age in the United States?", "21", "18|16|25");
+	tq("The worm in some mezcal bottles is really what?", "A moth larva", "A real earthworm|A snake|A piece of agave root");
+	tq("Single malt Scotch whisky is made from which grain?", "Malted barley", "Corn|Rice|Oats");
+	tq("What is a sommelier?", "A wine expert who serves wine", "A cheese maker|A sleepwalker|A bartender's assistant");
+	tq("What is the hole in the top of a barrel called?", "The bunghole", "The bellybutton|The spigot|The keyhole");
+	tq("What does the slang brewer's droop mean?", "Trouble getting it up after drinking", "A sagging beer belly|A flat beer|A tired brewer");
+	tq("Which hormone, called the love hormone, is released when cuddling?", "Oxytocin", "Adrenaline|Insulin|Melatonin");
+	tq("The oldest known condoms, from the 1640s in an English castle, were made of what?", "Animal gut", "Rubber|Plastic|Silk");
+	tq("The G in G-spot is named after which doctor?", "Ernst Grafenberg", "Sigmund Freud|Alfred Kinsey|Doctor Giggles");
+	tq("Kegel exercises strengthen which muscles?", "The pelvic floor", "The biceps|The calves|The jaw");
+	tq("Which spirit was nicknamed the green fairy?", "Absinthe", "Gin|Midori|Green Chartreuse only");
+	tq("Most whiskey barrels are made of which wood?", "Oak", "Pine|Maple|Bamboo");
+	tq("As the saying goes, what is the biggest sex organ in the body?", "The brain", "The big toe|The elbow|The nose");
+	tq("In which year did the US approve the first birth control pill?", "1960", "1920|1985|2001");
+	tq("US Prohibition started in 1920. When did it end?", "1933", "1945|1925|1955");
+	tq("Which amendment to the US Constitution ended Prohibition?", "The 21st", "The 1st|The 18th|The 27th");
+	tq("What is a nightcap?", "A drink before bed", "A sleeping hat only|A bottle lid|The last song at a club");
+	tq("Oktoberfest is held in which city?", "Munich, Germany", "Vienna, Austria|Prague|Berlin");
+	tq("What does hair of the dog mean?", "Drinking a little to cure a hangover", "Petting a dog for luck|A hairy drink|A strong cocktail");
+	tq("A large 2015 study found the average erect penis is about how long?", "About 5 inches, or 13 centimeters", "About 9 inches|About 2 inches|About 12 inches");
+	tq("Which animal, besides humans, is famous for having sex for fun?", "Bonobos", "Snails|Goldfish|Turtles");
+	tq("Sperm can live inside the body for up to how long?", "About 5 days", "About 5 minutes|About 1 month|About 1 year");
+	tq("Ancient Egyptian texts suggest which odd thing as birth control?", "Crocodile dung", "Gold coins|Onion rings|Cat hair");
+	tq("Which famous lover wrote a 12-volume memoir in the 1700s?", "Giacomo Casanova", "Romeo Montague|Don Juan|Napoleon");
+	tq("Bourbon must be made from at least 51 percent of which grain?", "Corn", "Wheat|Barley|Rye");
+	tq("Tequila is made from which plant?", "Blue Weber agave", "Cactus|Aloe vera|Sugar cane");
+	tq("What is a hydrometer used for in brewing?", "Measuring sugar and alcohol", "Measuring heat|Measuring bubbles|Counting bottles");
+	tq("In the United States, 100 proof means how much alcohol?", "50 percent", "100 percent|10 percent|25 percent");
+	tq("Which cocktail is named after a sexy day at the beach?", "Sex on the Beach", "Mai Tai|Margarita|Mojito");
+	tq("What are the three ingredients of a classic Negroni?", "Gin, Campari and sweet vermouth", "Rum, lime and mint|Vodka, coffee and cream|Tequila, lime and salt");
+}

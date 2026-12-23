@@ -1,0 +1,440 @@
+// Creative Adults X: what every game shares. Sounds, menus, the two hosts,
+// choosing an answer, typing, the pause menu, and the list of players.
+
+// ---- Sounds ----
+
+sound@[] g_shots;
+
+void clean_shots() {
+	for (int i = int(g_shots.length()) - 1; i >= 0; i--) {
+		if (!g_shots[i].playing) {
+			g_shots[i].close();
+			g_shots.remove_at(i);
+		}
+	}
+	while (g_shots.length() > 24) {
+		g_shots[0].close();
+		g_shots.remove_at(0);
+	}
+}
+
+// Plays a sound once. pan: -100 left to 100 right. pitch: 100 is normal.
+sound@ sfx(const string&in name, float pan = 0, float pitch = 100, float vol = 0) {
+	sound s;
+	if (!s.load("sounds/" + name + ".wav")) return s;
+	s.pan = pan;
+	s.pitch = pitch;
+	s.volume = vol;
+	s.play();
+	g_shots.insert_last(s);
+	return s;
+}
+
+void stop_all_game_sounds() {
+	for (uint i = 0; i < g_shots.length(); i++) g_shots[i].close();
+	g_shots.resize(0);
+}
+
+// ---- Small helpers ----
+
+void shuffle_strings(string[]@ a) {
+	for (int i = int(a.length()) - 1; i > 0; i--) {
+		int j = random(0, i);
+		string t = a[i];
+		a[i] = a[j];
+		a[j] = t;
+	}
+}
+
+void shuffle_ints(int[]@ a) {
+	for (int i = int(a.length()) - 1; i > 0; i--) {
+		int j = random(0, i);
+		int t = a[i];
+		a[i] = a[j];
+		a[j] = t;
+	}
+}
+
+string pick(const string[]&in a) {
+	if (a.length() == 0) return "";
+	return a[random(0, a.length() - 1)];
+}
+
+// 0, 1, 2 ... n-1 in a random order.
+int[]@ deck_order(int n) {
+	int[] o;
+	for (int i = 0; i < n; i++) o.insert_last(i);
+	shuffle_ints(o);
+	return o;
+}
+
+// ---- The hosts ----
+// Roxy hosts the party games; a warm rising chime plays before she talks.
+// Barrel Bob teaches brewing and runs the bar; a low wooden knock plays
+// before he talks.
+
+void roxy(const string&in text, bool interrupt = true) {
+	sfx("host");
+	say(text, interrupt);
+}
+
+void bob(const string&in text, bool interrupt = true) {
+	sfx("brewmaster");
+	say(text, interrupt);
+}
+
+// ---- Menus ----
+
+void cx_menu_callback(menu@ m, string data) {
+	touch_monitor();
+	touch_release_simulated_keys();
+	clean_shots();
+	if (key_pressed(KEY_AC_BACK)) {
+		simulate_key_down(KEY_ESCAPE);
+		g_back_escape_down = true;
+	}
+	if (system_is_mobile) {
+		if (key_pressed(KEY_RIGHT)) {
+			g_last_input_ms = ticks();
+			simulate_key_down(KEY_DOWN);
+			g_menu_sim_key = KEY_DOWN;
+		} else if (key_pressed(KEY_LEFT)) {
+			g_last_input_ms = ticks();
+			simulate_key_down(KEY_UP);
+			g_menu_sim_key = KEY_UP;
+		}
+	}
+	if (key_pressed(KEY_S) && !g_status.empty()) say(g_status, true);
+	int clicked = g_screen.draw_menu(m);
+	if (clicked >= 0) {
+		m.set_focused_item(clicked, false);
+		simulate_key_down(KEY_RETURN);
+		g_menu_sim_key = KEY_RETURN;
+	}
+}
+
+menu@ make_menu(string intro) {
+	menu m;
+	m.intro_text = intro;
+	m.click_sound = "menu_move";
+	m.select_sound = "menu_select";
+	m.edge_sound = "menu_edge";
+	m.open_sound = "menu_open";
+	m.close_sound = "menu_close";
+	m.sounds_prefix = "sounds/";
+	m.sounds_suffix = ".wav";
+	m.wrap = true;
+	m.focus_first_item = true;
+	m.first_letter_nav = false;
+	@m.background_callback = cx_menu_callback;
+	return m;
+}
+
+string nav_hint() {
+	if (system_is_mobile) return " Swipe to move, double tap to choose.";
+	return " Arrows to move, Enter to choose, Escape to go back.";
+}
+
+// Runs a menu; returns the chosen item's id, or "" for Escape or Back.
+string run_menu(menu@ m) {
+	int idx = m.run();
+	if (idx < 0) return "";
+	return m.selected_item_id;
+}
+
+// A list to read one line at a time with the arrows, like a lesson.
+void read_list(const string&in intro, const string[]&in lines) {
+	menu@ m = make_menu(intro + (system_is_mobile ? " Swipe to read one line at a time." : " Use Up and Down to read one line at a time. Escape goes back."));
+	m.wrap = false;
+	for (uint i = 0; i < lines.length(); i++) m.add_item(lines[i], "" + i);
+	run_menu(m);
+}
+
+bool yes_no(const string&in question, const string&in yes = "Yes", const string&in no = "No") {
+	menu@ m = make_menu(question + nav_hint());
+	m.add_item(yes, "yes");
+	m.add_item(no, "no");
+	return run_menu(m) == "yes";
+}
+
+// ---- Game steps and pause ----
+
+string g_status = "";      // said when you press S
+bool g_typing = false;     // letters are being typed, so S is a letter
+bool g_game_stopped = false;
+
+void clear_keys() {
+	wait(20);
+	touch_release_simulated_keys();
+	g_click_ready = false;
+}
+
+void game_pause() {
+	sfx("pause");
+	menu@ m = make_menu("Paused." + nav_hint());
+	m.add_item("Keep playing", "go");
+	m.add_item("Hear the score", "score");
+	m.add_item("Stop this game", "stop");
+	while (true) {
+		string c = run_menu(m);
+		if (c == "score") {
+			say(g_status.empty() ? "No score yet." : g_status, true);
+			m.automatic_intro = false;
+			continue;
+		}
+		if (c == "stop") g_game_stopped = true;
+		break;
+	}
+	clear_keys();
+}
+
+// One small step of a game. Returns false when the game should stop.
+bool game_step() {
+	wait(5);
+	touch_monitor();
+	touch_release_simulated_keys();
+	clean_shots();
+	if ((key_pressed(KEY_S) && !g_typing) || key_pressed(KEY_F5)) say(g_status.empty() ? "No score yet." : g_status, true);
+	if (back_pressed()) game_pause();
+	g_screen.draw_game();
+	return !g_game_stopped;
+}
+
+bool enter_pressed() {
+	return key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER) || key_pressed(KEY_SPACE);
+}
+
+// Waits a while, still drawing and listening for pause. Enter skips ahead.
+bool game_wait(int ms, bool enter_skips = false) {
+	uint64 until = ticks() + ms;
+	clear_keys();
+	while (ticks() < until) {
+		if (!game_step()) return false;
+		if (enter_skips && enter_pressed()) break;
+	}
+	return true;
+}
+
+// Waits for Enter (or a double tap). R says the text again. Returns false
+// if the game was stopped.
+bool wait_enter(const string&in text) {
+	clear_keys();
+	while (true) {
+		if (!game_step()) return false;
+		if (enter_pressed()) {
+			clear_keys();
+			return true;
+		}
+		if (key_pressed(KEY_R)) say(text, true);
+	}
+	return false;
+}
+
+string go_on_hint() {
+	return system_is_mobile ? " Double tap to go on." : " Press Enter to go on. R repeats.";
+}
+
+// ---- Choosing an answer ----
+// A question is read out. Up and Down (or Left and Right, or swipes) move
+// through the answers, Enter chooses, number keys 1 to 9 choose straight
+// away. R reads the question again, A reads all the answers, S says the
+// score, Escape pauses. With a timer, a tick plays 3 seconds before the end.
+// Returns the chosen answer, -1 if the game was stopped, -2 if time ran out.
+
+int CHOOSE_STOPPED = -1;
+int CHOOSE_TIME_UP = -2;
+
+int choose(const string&in question, const string[]&in choices, int time_ms = 0, const string&in voice = "roxy", int start_focus = -1, bool speak_intro = true) {
+	g_pic.choices = choices;
+	g_pic.choice_focus = start_focus;
+	int focus = start_focus;
+	string intro = question + " " + (system_is_mobile ? "Swipe" : "Arrows") + " for the answers.";
+	if (!speak_intro) {}
+	else if (voice == "bob") bob(intro);
+	else if (voice == "roxy") roxy(intro);
+	else say(intro, true);
+	clear_keys();
+	g_choice_clicked = -1;
+	uint64 began = ticks();
+	bool warned = false;
+	int n = int(choices.length());
+	while (true) {
+		if (!game_step()) return CHOOSE_STOPPED;
+		if (time_ms > 0) {
+			int left = time_ms - int(ticks() - began);
+			if (left < 3000 && !warned) {
+				warned = true;
+				sfx("tick");
+			}
+			if (left <= 0) return CHOOSE_TIME_UP;
+		}
+		int moved = -2;
+		if (key_pressed(KEY_UP) || key_pressed(KEY_LEFT)) moved = focus <= 0 ? n - 1 : focus - 1;
+		if (key_pressed(KEY_DOWN) || key_pressed(KEY_RIGHT)) moved = focus >= n - 1 ? 0 : focus + 1;
+		if (key_pressed(KEY_HOME)) moved = 0;
+		if (key_pressed(KEY_END)) moved = n - 1;
+		if (moved != -2) {
+			focus = moved;
+			g_pic.choice_focus = focus;
+			sfx("menu_move");
+			say(choices[focus] + ", " + (focus + 1) + " of " + n, true);
+		}
+		int chosen = -1;
+		for (int k = 0; k < 9 && k < n; k++) {
+			if (key_pressed(KEY_1 + k) || key_pressed(KEY_NUMPAD_1 + k)) chosen = k;
+		}
+		if (g_choice_clicked >= 0) {
+			chosen = g_choice_clicked;
+			g_choice_clicked = -1;
+		}
+		if (enter_pressed()) {
+			if (focus < 0) {
+				say("First move to an answer with the " + (system_is_mobile ? "swipes." : "arrows."), true);
+				continue;
+			}
+			chosen = focus;
+		}
+		if (key_pressed(KEY_R)) say(question, true);
+		if (key_pressed(KEY_A)) {
+			string all = "";
+			for (int k = 0; k < n; k++) all += (k + 1) + ", " + choices[k] + ". ";
+			say(all, true);
+		}
+		if (chosen >= 0) {
+			g_pic.choice_focus = chosen;
+			sfx("menu_select");
+			clear_keys();
+			return chosen;
+		}
+	}
+	return CHOOSE_STOPPED;
+}
+
+// A simple typing field. Letters are spoken as you type (stars for a
+// secret like a PIN), Backspace deletes, Up or F2 reads it back, Enter is
+// done, Escape cancels and gives "".
+string ask_text(const string&in prompt, const string&in current = "", bool secret = false) {
+	string text = current;
+	clear_keys();
+	get_characters();
+	say(prompt + (text.empty() ? "" : " It says: " + (secret ? "hidden" : text) + ".") + " Type, then press Enter. Escape cancels.", true);
+	while (true) {
+		wait(5);
+		touch_release_simulated_keys();
+		string ch = get_characters();
+		if (key_pressed(KEY_V) && (key_down(KEY_LCTRL) || key_down(KEY_RCTRL))) {
+			string clip = clipboard_get_text().replace("\r", "", true).replace("\n", " ", true);
+			ch = "";
+			if (clip.empty()) say("Nothing to paste.", true);
+			else {
+				text += clip;
+				say(secret ? "Pasted." : "Pasted: " + clip, true);
+			}
+		}
+		if (!ch.empty()) {
+			text += ch;
+			say(secret ? "star" : (ch == " " ? "space" : ch), true);
+		}
+		if (key_repeating(KEY_BACK)) {
+			if (text.length() > 0) {
+				string gone = text.substr(text.length() - 1);
+				text = text.substr(0, text.length() - 1);
+				say((secret ? "star" : (gone == " " ? "space" : gone)) + " deleted", true);
+			} else say("Empty", true);
+		}
+		if (key_pressed(KEY_UP) || key_pressed(KEY_DOWN) || key_pressed(KEY_F2)) say(text.empty() ? "Empty" : (secret ? text.length() + " characters" : text), true);
+		if (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER)) {
+			clear_keys();
+			return text.trim_whitespace();
+		}
+		if (key_pressed(KEY_ESCAPE) || key_pressed(KEY_AC_BACK)) {
+			say("Cancelled.", true);
+			clear_keys();
+			return "";
+		}
+		string shown = text;
+		if (secret) {
+			shown = "";
+			for (uint i = 0; i < text.length(); i++) shown += "*";
+		}
+		g_screen.draw_entry(prompt, shown);
+	}
+	return "";
+}
+
+// ---- Players ----
+// The party: everyone playing on this computer or phone, passed around.
+// The list is saved, so the same party is ready next time.
+
+string[] g_players;
+
+void default_players() {
+	if (g_players.length() == 0) g_players = {"Player 1", "Player 2", "Player 3"};
+}
+
+string players_text() {
+	string s = "";
+	for (uint i = 0; i < g_players.length(); i++) {
+		if (i > 0) s += (i == g_players.length() - 1) ? " and " : ", ";
+		s += g_players[i];
+	}
+	return s;
+}
+
+void players_menu() {
+	default_players();
+	while (true) {
+		menu@ m = make_menu("Players: " + g_players.length() + ". " + players_text() + "." + nav_hint());
+		m.add_item("Done", "done");
+		m.add_item("Add a player", "add");
+		for (uint i = 0; i < g_players.length(); i++) m.add_item("Remove " + g_players[i], "rm" + i);
+		string c = run_menu(m);
+		if (c == "" || c == "done") break;
+		if (c == "add") {
+			if (g_players.length() >= 10) {
+				say("Ten players is the most.", true);
+				continue;
+			}
+			string name = "";
+			if (system_is_mobile) {
+				menu@ nm = make_menu("Which name?" + nav_hint());
+				for (int k = 1; k <= 10; k++) if (g_players.find("Player " + k) < 0) nm.add_item("Player " + k, "Player " + k);
+				nm.add_item("Type a name with a keyboard", "type");
+				string nc = run_menu(nm);
+				if (nc == "") continue;
+				name = nc == "type" ? ask_text("Name of the new player:") : nc;
+			} else name = ask_text("Name of the new player:");
+			if (name.empty()) continue;
+			if (name.length() > 24) name = name.substr(0, 24);
+			if (g_players.find(name) >= 0) {
+				say(name + " is already playing.", true);
+				continue;
+			}
+			g_players.insert_last(name);
+			sfx("saved");
+			say(name + " joined the party.", true);
+		} else if (c.substr(0, 2) == "rm") {
+			int k = parse_int(c.substr(2));
+			if (g_players.length() <= 1) {
+				say("Keep at least one player.", true);
+				continue;
+			}
+			say(g_players[k] + " left the party.", true);
+			g_players.remove_at(k);
+		}
+		save_settings();
+	}
+	save_settings();
+}
+
+// Pass the computer or phone to the next player, so they hear their own
+// cards. Returns false if the game was stopped.
+bool pass_to(const string&in name, const string&in why = "") {
+	g_pic.card = "Pass to " + name;
+	g_pic.lines = {why};
+	g_pic.choices.resize(0);
+	sfx("whoosh");
+	string t = "Pass to " + name + ". " + why + " " + name + ", " + (system_is_mobile ? "double tap" : "press Enter") + " when you are ready.";
+	say(t, true);
+	return wait_enter(t);
+}

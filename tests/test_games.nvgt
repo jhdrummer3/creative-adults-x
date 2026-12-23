@@ -1,0 +1,192 @@
+// Checks the decks, lessons, recipes, trivia, goals and achievements, and
+// the rules: filling blanks, blackjack totals, poker hands, slots, dates,
+// tokens and the daily reward. Uses a throwaway folder for saved data.
+// Run: nvgt tests/test_games.nvgt   (prints PASSED or the failures)
+
+#include "../src/app.nvgt"
+
+int fails = 0;
+int checks = 0;
+
+void check(bool ok, const string&in what) {
+	checks++;
+	if (!ok) {
+		fails++;
+		if (fails < 60) println("FAIL: " + what);
+	}
+}
+
+void check_unique(const string[]&in a, const string&in what) {
+	for (uint i = 0; i < a.length(); i++) {
+		check(!a[i].trim_whitespace().empty(), what + ": empty card " + i);
+		check(a[i].find("\"") < 0, what + ": quote mark in " + a[i]);
+		for (uint k = i + 1; k < a.length(); k++) check(a[i] != a[k], what + ": twice: " + a[i]);
+	}
+}
+
+int[] hand(int a, int b, int c, int d, int e) {
+	int[] h = {a, b, c, d, e};
+	return h;
+}
+
+// Card number from rank (1 Ace .. 13 King) and suit (0 to 3).
+int cd(int rank, int suit) { return suit * 13 + rank - 1; }
+
+void main() {
+	load_everything();
+
+	// Dirty Blanks
+	check(g_prompts.length() >= 80, "at least 80 question cards, found " + g_prompts.length());
+	check(g_answers.length() >= 240, "at least 240 answer cards, found " + g_answers.length());
+	check_unique(g_prompts, "questions");
+	check_unique(g_answers, "answers");
+	int picks2 = 0;
+	for (uint i = 0; i < g_prompts.length(); i++) {
+		check(g_prompts[i].find("___") >= 0, "question has a blank: " + g_prompts[i]);
+		if (blanks_in(g_prompts[i]) == 2) picks2++;
+		check(blanks_in(g_prompts[i]) <= 2, "at most two blanks: " + g_prompts[i]);
+	}
+	check(picks2 >= 8, "some pick-two cards");
+	string f1 = fill_prompt("My safe word is ___.", {"Butt stuff."});
+	check(f1 == "My safe word is butt stuff.", "fill middle: " + f1);
+	string f2 = fill_prompt("What ruined Thanksgiving this year? ___.", {"A sixty-nine."});
+	check(f2 == "What ruined Thanksgiving this year? A sixty-nine.", "fill after question: " + f2);
+	string f3 = fill_prompt("___ is great, but have you tried ___?", {"Doggy style.", "The reverse cowgirl."});
+	check(f3 == "Doggy style is great, but have you tried the reverse cowgirl?", "fill two: " + f3);
+	string f4 = fill_prompt("In my defense, I was very drunk and ___ seemed like a good idea.", {"I'm a mess."});
+	check(f4.find("and I'm a mess seemed") >= 0, "keeps I'm: " + f4);
+	for (uint i = 0; i < g_prompts.length(); i++) {
+		string[] cards;
+		for (int b = 0; b < blanks_in(g_prompts[i]); b++) cards.insert_last(g_answers[random(0, g_answers.length() - 1)]);
+		string f = fill_prompt(g_prompts[i], cards);
+		check(f.find("___") < 0 && f.find("..") < 0, "filled cleanly: " + f);
+	}
+	check(spoken_prompt("My safe word is ___.") == "My safe word is blank.", "spoken blank");
+	Seat s;
+	for (int i = 0; i < 40; i++) {
+		s.hand.resize(0);
+		deal_up(s);
+		check(int(s.hand.length()) == HAND_SIZE, "hand of 8");
+	}
+
+	// Brew Master Academy
+	check(g_drinks.length() == 14, "14 drinks, found " + g_drinks.length());
+	int distilled = 0;
+	for (uint i = 0; i < g_drinks.length(); i++) {
+		Drink@ d = g_drinks[i];
+		if (d.kind == "distill") distilled++;
+		check(d.kind == "ferment" || d.kind == "distill" || d.kind == "infuse", d.name + " kind");
+		check(d.steps.length() >= 5, d.name + " has at least 5 steps");
+		for (uint k = 0; k < d.steps.length(); k++) {
+			BrewStep@ st = d.steps[k];
+			check(!st.teach.empty() && !st.q.empty() && !st.right.empty(), d.name + " step " + k + " filled in");
+			check(st.wrong.length() == 3, d.name + " step " + k + " has 3 wrong answers: " + st.q);
+			for (uint w = 0; w < st.wrong.length(); w++) check(st.wrong[w] != st.right && !st.wrong[w].empty(), d.name + " wrong answer differs: " + st.q);
+		}
+	}
+	check(distilled == 7, "7 distilled drinks");
+
+	// Bartender Rush
+	check(g_cocktails.length() >= 30, "at least 30 cocktails");
+	for (uint i = 0; i < g_cocktails.length(); i++) {
+		Cocktail@ c = g_cocktails[i];
+		check(c.parts.length() >= 2, c.name + " has ingredients");
+		check(c.method == "shake" || c.method == "stir" || c.method == "build" || c.method == "blend", c.name + " method");
+	}
+	check(g_ingredients.length() >= 30, "enough ingredients for wrong choices");
+
+	// Party games and trivia
+	check(g_never.length() >= 40 && g_truths.length() >= 35 && g_dares.length() >= 35 && g_wyr.length() >= 35 && g_likely.length() >= 35, "party decks are full");
+	check_unique(g_never, "never");
+	check_unique(g_truths, "truths");
+	check_unique(g_dares, "dares");
+	check_unique(g_wyr, "would you rather");
+	check_unique(g_likely, "most likely");
+	check(g_trivia.length() >= 40, "at least 40 trivia questions");
+	for (uint i = 0; i < g_trivia.length(); i++) {
+		check(g_trivia[i].wrong.length() == 3, "trivia has 3 wrong answers: " + g_trivia[i].q);
+		for (uint w = 0; w < g_trivia[i].wrong.length(); w++) check(g_trivia[i].wrong[w] != g_trivia[i].right, "trivia wrong differs: " + g_trivia[i].q);
+	}
+
+	// Blackjack
+	check(hand_value({cd(1, 0), cd(13, 1)}) == 21, "Ace King is 21");
+	check(hand_value({cd(1, 0), cd(1, 1), cd(9, 2)}) == 21, "Ace Ace 9 is 21");
+	check(hand_value({cd(10, 0), cd(12, 1), cd(5, 2)}) == 25, "bust 25");
+	check(hand_value({cd(1, 0), cd(5, 1), cd(9, 2)}) == 15, "soft ace drops to 1");
+	check(card_name(cd(12, 1)) == "Queen of Hearts", "card name");
+
+	// Video poker
+	string n;
+	check(poker_pays(hand(cd(10, 0), cd(11, 0), cd(12, 0), cd(13, 0), cd(1, 0)), n) == 250 && n == "Royal flush", "royal flush");
+	check(poker_pays(hand(cd(5, 1), cd(6, 1), cd(7, 1), cd(8, 1), cd(9, 1)), n) == 50, "straight flush");
+	check(poker_pays(hand(cd(9, 0), cd(9, 1), cd(9, 2), cd(9, 3), cd(2, 0)), n) == 25, "four of a kind");
+	check(poker_pays(hand(cd(3, 0), cd(3, 1), cd(3, 2), cd(7, 3), cd(7, 0)), n) == 9, "full house");
+	check(poker_pays(hand(cd(2, 2), cd(6, 2), cd(9, 2), cd(11, 2), cd(4, 2)), n) == 6, "flush");
+	check(poker_pays(hand(cd(1, 0), cd(2, 1), cd(3, 2), cd(4, 3), cd(5, 0)), n) == 4, "low straight");
+	check(poker_pays(hand(cd(10, 0), cd(11, 1), cd(12, 2), cd(13, 3), cd(1, 0)), n) == 4, "high straight");
+	check(poker_pays(hand(cd(8, 0), cd(8, 1), cd(8, 2), cd(2, 3), cd(5, 0)), n) == 3, "three of a kind");
+	check(poker_pays(hand(cd(8, 0), cd(8, 1), cd(4, 2), cd(4, 3), cd(5, 0)), n) == 2, "two pair");
+	check(poker_pays(hand(cd(11, 0), cd(11, 1), cd(4, 2), cd(6, 3), cd(9, 0)), n) == 1, "jacks or better");
+	check(poker_pays(hand(cd(10, 0), cd(10, 1), cd(4, 2), cd(6, 3), cd(9, 0)), n) == 0, "pair of tens pays nothing");
+	check(poker_pays(hand(cd(11, 0), cd(12, 1), cd(13, 2), cd(1, 3), cd(2, 0)), n) == 0, "no wrap-around straight");
+
+	// Roulette colors and slots
+	int reds = 0;
+	for (int i = 1; i <= 36; i++) if (is_red(i)) reds++;
+	check(reds == 18 && !is_red(0), "18 red numbers");
+	int[] counts(6);
+	for (int i = 0; i < 60000; i++) counts[spin_reel()]++;
+	check(counts[0] > counts[5] * 4, "sevens are rare");
+	// Slots should keep a house edge: the average payback is under the bet.
+	double payback = 0;
+	double total_w = 0;
+	for (uint i = 0; i < slot_weights.length(); i++) total_w += slot_weights[i];
+	double pc = slot_weights[0] / total_w;
+	for (uint i = 0; i < slot_weights.length(); i++) {
+		double p = slot_weights[i] / total_w;
+		payback += p * p * p * slot_pays[i];
+	}
+	payback += 3 * pc * pc * (1 - pc) * 2;
+	println("Slots payback: " + payback);
+	check(payback > 0.85 && payback < 1.0, "slots payback between 85 and 100 percent: " + payback);
+
+	// Dates
+	check(day_before(20270101) == 20261231, "day before new year");
+	check(day_before(20280301) == 20280229, "leap day");
+	check(day_before(20270301) == 20270228, "not a leap year");
+	check(day_before(20261222) == 20261221, "plain day");
+
+	// Accounts, tokens, daily reward, goal and achievements, in a throwaway folder.
+	g_root = "/tmp/cax-selftest-" + random(100000, 999999);
+	directory_create(g_root);
+	Account a;
+	a.name = "Tester";
+	g_accounts.insert_last(a);
+	use_account(a);
+	check(tokens() == START_TOKENS, "new players start with 2000 tokens");
+	check(g_players.length() > 0 && g_players[0] == "Tester", "signed-in player leads the party");
+	string r = claim_daily_reward();
+	check(!r.empty() && tokens() == START_TOKENS + DAILY_TOKENS, "daily reward gives 1000");
+	check(claim_daily_reward().empty() && tokens() == START_TOKENS + DAILY_TOKENS, "daily reward only once a day");
+	award("welcome");
+	check(has_ach("welcome") && tokens() == START_TOKENS + DAILY_TOKENS + ACHIEVEMENT_TOKENS, "achievement gives 250");
+	award("welcome");
+	check(tokens() == START_TOKENS + DAILY_TOKENS + ACHIEVEMENT_TOKENS, "achievement pays only once");
+	Goal@ g = todays_goal();
+	int before = tokens();
+	count_up(g.stat, g.target);
+	check(get_saved("goal_done") == 1, "daily goal done");
+	check(tokens() == before + GOAL_TOKENS + ACHIEVEMENT_TOKENS, "goal gives 500 plus the Goal Getter achievement");
+	load_progress();
+	check(tokens() == before + GOAL_TOKENS + ACHIEVEMENT_TOKENS, "tokens saved and loaded");
+	check(g_achievements.length() == 26, "26 achievements");
+	for (uint i = 0; i < g_achievements.length(); i++) for (uint k = i + 1; k < g_achievements.length(); k++) check(g_achievements[i].id != g_achievements[k].id, "achievement ids differ");
+	file_delete(g_folder + "/progress.txt");
+	file_delete(g_folder + "/settings.cfg");
+	directory_delete(g_folder);
+	directory_delete(g_root + "/players");
+	directory_delete(g_root);
+
+	println(checks + " checks, " + fails + " failed.");
+	println(fails == 0 ? "PASSED" : "FAILED");
+}

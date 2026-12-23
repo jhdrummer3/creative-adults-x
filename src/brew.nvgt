@@ -1,0 +1,204 @@
+// Brew Master Academy, with Barrel Bob. For each drink:
+// Lesson: Bob's steps, read one at a time.
+// Make a Batch: do each step yourself by choosing the right move. Every
+//   right choice makes the drink better; every wrong one, Bob explains.
+//   At the end the drink gets a score out of 100 and a tasting note.
+// Quiz: questions from the drink's steps, in random order.
+// The Big Brew Quiz mixes questions from every drink.
+
+string[] bob_right = {"Bob says: That's the way!", "Bob says: Smooth as aged bourbon.", "Bob says: Right on the money!", "Bob says: You've done this before, haven't you?", "Bob says: Perfect. I'd drink that.", "Bob says: Nailed it!"};
+string[] bob_wrong = {"Bob says: Whoa there, partner.", "Bob says: Not quite.", "Bob says: That'll leave a funny taste.", "Bob says: Easy now.", "Bob says: Hmm, no."};
+
+string kind_note(Drink@ d) {
+	if (d.kind == "distill") return LEGAL_DISTILL;
+	if (d.kind == "infuse") return LEGAL_INFUSE;
+	return LEGAL_FERMENT;
+}
+
+string tasting_note(Drink@ d, int score) {
+	if (score >= 100) return "Legendary! Bob pours a glass, takes a sip and wipes a tear. This " + d.name + " could win medals.";
+	if (score >= 85) return "Excellent. Smooth, balanced and very drinkable. Your friends will want the recipe.";
+	if (score >= 70) return "Pretty good. A few rough edges, but nobody's complaining after the second glass.";
+	if (score >= 50) return "Drinkable, if you squint. Bob suggests mixing it with something sweet.";
+	if (score >= 25) return "Rough. It tastes a bit like a gym sock soaked in regret.";
+	return "Bob pours it down the drain and opens a window. Let's try that again.";
+}
+
+void brew_lesson(Drink@ d) {
+	string[] lines;
+	lines.insert_last(d.name + ". " + d.intro);
+	lines.insert_last(kind_note(d));
+	for (uint i = 0; i < d.steps.length(); i++) lines.insert_last("Step " + (i + 1) + ". " + d.steps[i].teach);
+	lines.insert_last("That's it! Now try Make a Batch to do it yourself.");
+	sfx("brewmaster");
+	read_list("Barrel Bob's lesson: " + d.name + ".", lines);
+}
+
+// Asks one step's question. Returns 1 right, 0 wrong, -1 stopped.
+int brew_ask(BrewStep@ s, const string&in lead, bool teach_after) {
+	string[] opts = s.wrong;
+	opts.insert_last(s.right);
+	shuffle_strings(opts);
+	int right = opts.find(s.right);
+	int c = choose(lead + s.q, opts, 0, "bob");
+	if (c < 0) return -1;
+	if (c == right) {
+		count_up("brew_right");
+		sfx("right");
+		bob(pick(bob_right) + (teach_after ? "" : " " + s.right + "."));
+		if (!game_wait(1400, true)) return -1;
+		return 1;
+	}
+	sfx("wrong");
+	string t = pick(bob_wrong) + " The answer is: " + s.right + ". " + s.teach;
+	bob(t);
+	g_pic.lines = {"The answer: " + s.right};
+	if (!wait_enter(t)) return -1;
+	return 0;
+}
+
+void make_batch(Drink@ d) {
+	g_pic.reset("Make a Batch: " + d.name, 0x8D6E63);
+	g_game_stopped = false;
+	sfx("game_start");
+	string start = "Let's make " + d.name + "! " + d.intro + " " + (d.kind == "distill" ? "Remember, this is a game: home distilling is against the law in many places, including the United States. " : "") + "Choose the right move at each step." + go_on_hint();
+	g_pic.card = d.name;
+	bob(start);
+	if (!wait_enter(start)) return;
+	int right = 0;
+	int n = int(d.steps.length());
+	for (int i = 0; i < n; i++) {
+		g_status = "Step " + (i + 1) + " of " + n + ". " + right + " right so far.";
+		g_pic.card = "Step " + (i + 1) + " of " + n;
+		g_pic.lines = {g_status};
+		string snd = d.kind == "distill" ? "bubble" : (i % 2 == 0 ? "pour" : "bubble");
+		sfx(snd);
+		int r = brew_ask(d.steps[i], "Step " + (i + 1) + ". ", false);
+		if (r < 0) {
+			g_pic.active = false;
+			return;
+		}
+		right += r;
+	}
+	int score = right * 100 / n;
+	int old_best = get_saved("best_" + d.id);
+	if (score > old_best) set_saved("best_" + d.id, score);
+	set_saved("batches", get_saved("batches") + 1);
+	set_saved("made_" + d.id, 1);
+	set_saved("tokens", tokens() + score);
+	count_up("batch");
+	award("batch");
+	if (score >= 100) award("legend");
+	bool every = true;
+	for (uint i = 0; i < g_drinks.length(); i++) if (get_saved("made_" + g_drinks[i].id) == 0) every = false;
+	if (every) award("all_drinks");
+	save_progress();
+	g_pic.choices.resize(0);
+	g_pic.card = d.name + ": " + score + " points";
+	g_pic.lines = {right + " of " + n + " steps right"};
+	sfx(score >= 70 ? "clink" : "buzzer");
+	string msg = "Your " + d.name + " is done! " + right + " of " + n + " steps right. Score: " + score + " out of 100. " + tasting_note(d, score);
+	if (score > old_best && old_best > 0) msg += " A new best! Your old best was " + old_best + ".";
+	else if (score <= old_best) msg += " Your best is " + old_best + ".";
+	msg += " You earn " + score + " tokens. You have " + tokens_text() + ".";
+	bob(msg);
+	wait_enter(msg);
+	say_announcements();
+	g_pic.active = false;
+	g_status = "";
+}
+
+void brew_quiz(Drink@[]@ from, const string&in title, int count) {
+	BrewStep@[] pool;
+	for (uint i = 0; i < from.length(); i++) for (uint k = 0; k < from[i].steps.length(); k++) pool.insert_last(from[i].steps[k]);
+	int[]@ order = deck_order(pool.length());
+	if (count > int(pool.length())) count = pool.length();
+	g_pic.reset(title, 0x6D4C41);
+	g_game_stopped = false;
+	sfx("game_start");
+	string start = title + ". " + count + " questions." + go_on_hint();
+	bob(start);
+	if (!wait_enter(start)) return;
+	int right = 0;
+	for (int i = 0; i < count; i++) {
+		g_status = right + " right out of " + i + ". Question " + (i + 1) + " of " + count + ".";
+		g_pic.card = "Question " + (i + 1) + " of " + count;
+		g_pic.lines = {g_status};
+		int r = brew_ask(pool[order[i]], "", true);
+		if (r < 0) {
+			g_pic.active = false;
+			return;
+		}
+		right += r;
+	}
+	string key = "quiz_" + (from.length() == 1 ? from[0].id : "all");
+	int old_best = get_saved(key);
+	if (right > old_best) set_saved(key, right);
+	if (from.length() > 1 && right >= 12) award("scholar");
+	set_saved("tokens", tokens() + right * 10);
+	save_progress();
+	g_pic.choices.resize(0);
+	g_pic.card = right + " of " + count + " right";
+	sfx(right * 10 >= count * 7 ? "applause" : "game_over");
+	string msg = "You got " + right + " of " + count + " right. ";
+	if (right == count) msg += "Perfect! You're a true brew master.";
+	else if (right * 10 >= count * 7) msg += "Great work. Bob tips his hat.";
+	else msg += "Bob says: Read the lessons again, then come back thirsty.";
+	msg += " You earn " + (right * 10) + " tokens.";
+	bob(msg);
+	wait_enter(msg);
+	say_announcements();
+	g_pic.active = false;
+	g_status = "";
+}
+
+void drink_menu(Drink@ d) {
+	while (true) {
+		int best = get_saved("best_" + d.id);
+		menu@ m = make_menu(d.name + ". " + d.intro + nav_hint());
+		m.add_item("Lesson: how to make " + d.name, "lesson");
+		m.add_item("Make a Batch" + (best > 0 ? ", best score " + best : ""), "batch");
+		m.add_item("Quiz on " + d.name, "quiz");
+		m.add_item("The law and safety", "law");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "lesson") brew_lesson(d);
+		else if (c == "batch") make_batch(d);
+		else if (c == "quiz") {
+			Drink@[] one = {d};
+			brew_quiz(one, d.name + " Quiz", d.steps.length());
+		} else if (c == "law") read_list("The law and safety.", {kind_note(d), "Drink responsibly. Never drink and drive. Eat first, drink water between drinks, and know your limit."});
+	}
+}
+
+void brew_academy() {
+	bob("Welcome to Brew Master Academy! I'm Barrel Bob. I'll teach you how wine, beer, whiskey and more are made. Pick a drink.", false);
+	int focus = 0;
+	while (true) {
+		menu@ m = make_menu("Brew Master Academy. " + get_saved("batches") + " batches made." + nav_hint());
+		m.intro_interrupt = false;
+		for (uint i = 0; i < g_drinks.length(); i++) {
+			string k = g_drinks[i].kind == "distill" ? "distilled" : (g_drinks[i].kind == "infuse" ? "soaked, legal at home" : "fermented, legal at home");
+			int best = get_saved("best_" + g_drinks[i].id);
+			m.add_item(g_drinks[i].name + ", " + k + (best > 0 ? ", best " + best : ""), g_drinks[i].id);
+		}
+		m.add_item("The Big Brew Quiz: 15 questions from every drink", "bigquiz");
+		m.add_item("Go back", "back");
+		m.set_focused_item(focus, false);
+		m.focus_first_item = false;
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "bigquiz") {
+			brew_quiz(g_drinks, "The Big Brew Quiz", 15);
+			focus = g_drinks.length();
+			continue;
+		}
+		for (uint i = 0; i < g_drinks.length(); i++) {
+			if (g_drinks[i].id == c) {
+				focus = i;
+				drink_menu(g_drinks[i]);
+			}
+		}
+	}
+}

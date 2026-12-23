@@ -1,0 +1,192 @@
+// Creative Adults X: everything but the start. creative_adults_x.nvgt
+// starts the game, and tests/test_games.nvgt uses this file to check it.
+
+#include "menu.nvgt"
+#include "speech_touch.nvgt"
+#include "screen.nvgt"
+#include "kit.nvgt"
+#include "accounts.nvgt"
+#include "cards_data.nvgt"
+#include "dirty_blanks.nvgt"
+#include "brew_data.nvgt"
+#include "brew.nvgt"
+#include "bartender.nvgt"
+#include "party_data.nvgt"
+#include "party.nvgt"
+#include "casino.nvgt"
+
+const string VERSION = "1.0.0";
+const string APP_NAME = "Creative Adults X";
+
+int g_volume = 0;
+
+// ---- Settings, for the signed-in player ----
+
+string settings_path() { return g_folder + "/settings.cfg"; }
+
+void load_settings() {
+	g_volume = 0;
+	g_touch_mode = TOUCH_MODE_TAP;
+	g_players.resize(0);
+	g_db_bots = 2;
+	g_db_target = 7;
+	if (!file_exists(settings_path())) return;
+	string[]@ lines = file_get_contents(settings_path()).split("\n");
+	for (uint i = 0; i < lines.length(); i++) {
+		string l = lines[i].trim_whitespace();
+		int eq = l.find("=");
+		if (eq <= 0) continue;
+		string k = l.substr(0, eq);
+		string v = l.substr(eq + 1);
+		if (k == "volume") g_volume = parse_int(v);
+		else if (k == "touch_mode") g_touch_mode = parse_int(v);
+		else if (k == "db_bots") g_db_bots = parse_int(v);
+		else if (k == "db_target") g_db_target = parse_int(v);
+		else if (k == "players") {
+			string[]@ ps = v.split("|");
+			for (uint p = 0; p < ps.length(); p++) if (!ps[p].trim_whitespace().empty()) g_players.insert_last(ps[p].trim_whitespace());
+		}
+	}
+	if (g_volume < -30 || g_volume > 0) g_volume = 0;
+	if (g_touch_mode < 0 || g_touch_mode > 2) g_touch_mode = TOUCH_MODE_TAP;
+	if (g_db_bots < 0 || g_db_bots > 5) g_db_bots = 2;
+	if (g_db_target < 1 || g_db_target > 50) g_db_target = 7;
+}
+
+void save_settings() {
+	if (g_folder.empty()) return;
+	string ps = "";
+	for (uint i = 0; i < g_players.length(); i++) ps += (i > 0 ? "|" : "") + g_players[i].replace("|", " ", true);
+	file_put_contents(settings_path(), "volume=" + g_volume + "\ntouch_mode=" + g_touch_mode + "\ndb_bots=" + g_db_bots + "\ndb_target=" + g_db_target + "\nplayers=" + ps + "\n");
+	sound_master_volume = float(g_volume);
+}
+
+// ---- Age check, once on each computer or phone ----
+
+bool age_check() {
+	string p = g_root + "/age-confirmed.txt";
+	if (file_exists(p)) return true;
+	string t = APP_NAME + " is for adults only. It has very naughty jokes, sexual content, drinking games, and lessons about making alcohol. Are you 21 or older, or of legal drinking age where you live?";
+	menu@ m = make_menu(t + nav_hint());
+	m.add_item("Yes, I am an adult of legal drinking age", "yes");
+	m.add_item("No, quit", "no");
+	if (run_menu(m) != "yes") return false;
+	file_put_contents(p, "confirmed\n");
+	return true;
+}
+
+// ---- Settings and help ----
+
+void settings_menu() {
+	while (true) {
+		menu@ m = make_menu("Settings." + nav_hint());
+		m.add_item("Sound volume: " + (g_volume == 0 ? "loudest" : "" + g_volume), "volume");
+		m.add_item("Party players: " + players_text(), "players");
+		if (!system_is_mobile) m.add_item("Touch screen: " + touch_mode_name(g_touch_mode), "touch");
+		if (system_is_mobile) m.add_item("Speech: " + speech_mode_name(g_speech_mode), "speech");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "volume") {
+			menu@ v = make_menu("Sound volume." + nav_hint());
+			for (int i = 0; i >= -30; i -= 3) v.add_item(i == 0 ? "Loudest" : "" + i, "" + i);
+			v.set_focused_item(-g_volume / 3, false);
+			v.focus_first_item = false;
+			string vc = run_menu(v);
+			if (vc != "") g_volume = parse_int(vc);
+		} else if (c == "players") players_menu();
+		else if (c == "touch") g_touch_mode = (g_touch_mode + 1) % 3;
+		else if (c == "speech") set_speech_mode((g_speech_mode + 1) % 3);
+		save_settings();
+		sfx("saved");
+	}
+}
+
+void help_menu() {
+	string[] lines = {
+		APP_NAME + ", version " + VERSION + ". Naughty party games, brewing lessons, a bar, and a casino, for adults only.",
+		"Use Up and Down to read this help one line at a time. Escape goes back.",
+		"Roxy is your party host. A warm rising chime plays before she talks. Barrel Bob is the brew master and bartender. A low wooden knock plays before he talks.",
+		"Sign in: each player chooses their name, with a PIN if they want one. Tokens, best scores, achievements and the daily goal are saved for each player.",
+		"Tokens: new players start with 2000. The daily reward gives 1000 more each day, the first time you sign in that day. The daily goal gives 500. Each achievement gives 250. You also earn tokens by winning Dirty Blanks rounds, making batches, bartending, trivia, and in the casino.",
+		"Daily goal: a new goal every day, like win 2 rounds of Dirty Blanks, or place 15 casino bets. The main menu tells you how far you are.",
+		"Achievement board: 26 achievements to unlock, from the main menu.",
+		"Dirty Blanks: the naughty fill-in-the-blank card game. One player judges each round, everyone else plays their filthiest answer card, and the judge picks the winner. Play by passing the computer or phone around, with computer players, or both.",
+		"Brew Master Academy: Barrel Bob teaches how to make red and white wine, beer, mead, hard cider, sake, bourbon, moonshine, vodka, rum, gin, brandy, tequila and limoncello. Each drink has a lesson, a quiz, and Make a Batch, where you do each step yourself and get a score out of 100.",
+		"Bartender Rush: make 32 real cocktails for cheeky customers against the clock. Tick the ingredients, then choose how to mix. The Recipe Book teaches them all.",
+		"Party games: Never Have I Ever, Truth or Dare, Would You Rather, Most Likely To, and Spicy Dice for couples. Anyone may skip any card.",
+		"Adult Trivia: 10 questions about sex, booze and grown-up life.",
+		"The Velvet Room casino: Blackjack, Naughty Slots, Roulette, Video Poker, Craps, and Higher or Lower. Tokens only, never real money.",
+		"Keys in games: Up and Down hear the answers, Enter chooses, number keys choose straight away, R repeats, A reads all the answers, S says the score or your tokens, Escape pauses.",
+		"Playing together: the party list in Settings says who is playing. When it is someone else's turn, the game says who to pass to. Headphones keep your cards secret.",
+		"On a phone: swipe to move and double tap to choose. Press Back to go back. To play with TalkBack on, pause TalkBack first so swipes reach the game. Tap and hold to hear the score.",
+		"Please drink responsibly, never drink and drive, and keep it consensual. Home distilling is against the law in the United States and many other countries; the lessons are for knowledge and fun.",
+		"Primary owners: Joshua Hildebrand and Carol Weeks. Made with NVGT, the NonVisual Gaming Toolkit."
+	};
+	read_list("How to play " + APP_NAME + ".", lines);
+}
+
+// The main menu for the player who is signed in. Returns true to quit,
+// false when the player signed out.
+bool main_menu() {
+	string reward = claim_daily_reward();
+	roxy("Hey there, " + g_me.name + ". Welcome to " + APP_NAME + ". " + (reward.empty() ? "You have " + tokens_text() + ". " : reward + " ") + goal_text(), false);
+	wait(400);
+	while (true) {
+		// A new day while playing: the reward is ready again.
+		if (daily_reward_ready()) {
+			roxy(claim_daily_reward(), false);
+			wait(400);
+		}
+		say_announcements();
+		g_status = g_me.name + ", " + progress_summary();
+		menu@ m = make_menu("Main menu." + nav_hint());
+		m.intro_interrupt = false;
+		g_screen.subheading = g_me.name + ". " + tokens_text() + ". " + goal_text();
+		g_screen.heading = APP_NAME;
+		m.add_item("Dirty Blanks: the naughty card game", "blanks");
+		m.add_item("Brew Master Academy: make wine, beer, whiskey and more", "brew");
+		m.add_item("Bartender Rush", "bar");
+		m.add_item("Party games: Never Have I Ever, Truth or Dare, and more", "party");
+		m.add_item("Adult Trivia", "trivia");
+		m.add_item("The Velvet Room casino, " + tokens_text(), "casino");
+		m.add_item(goal_text(), "goal");
+		m.add_item("Achievement board: " + achievements_unlocked() + " of " + g_achievements.length(), "ach");
+		m.add_item("Player: " + g_me.name + ". Progress, sign out, PIN", "player");
+		m.add_item("Settings", "settings");
+		m.add_item("How to play", "help");
+		m.add_item("Quit", "quit");
+		string ch = run_menu(m);
+		g_screen.subheading = "";
+		g_status = "";
+		if (ch == "") {
+			if (yes_no("Quit " + APP_NAME + "?", "Yes, quit", "No, stay")) return true;
+			continue;
+		}
+		if (ch == "quit") return true;
+		if (ch == "blanks") dirty_blanks_setup();
+		else if (ch == "brew") brew_academy();
+		else if (ch == "bar") bartender_menu();
+		else if (ch == "party") party_menu();
+		else if (ch == "trivia") adult_trivia();
+		else if (ch == "casino") casino_menu();
+		else if (ch == "goal") say(goal_text(), true);
+		else if (ch == "ach") achievement_board();
+		else if (ch == "player") {
+			if (player_menu()) return false;
+		} else if (ch == "settings") settings_menu();
+		else if (ch == "help") help_menu();
+		g_screen.heading = APP_NAME;
+		save_progress();
+	}
+	return true;
+}
+
+// Loads every deck, lesson and list.
+void load_everything() {
+	load_drinks();
+	load_cocktails();
+	load_trivia();
+	load_goals();
+	load_achievements();
+}

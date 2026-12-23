@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Creative Adults X
+GenericName=Adult Party Games
+Comment=Naughty talking party games, brewing lessons, a bar and a casino, for adults only
+Exec=creative-adults-x
+Icon=applications-games
+Terminal=false
+Categories=Game;CardGame;

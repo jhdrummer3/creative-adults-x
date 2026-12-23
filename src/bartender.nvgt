@@ -1,0 +1,241 @@
+// Bartender Rush, with Barrel Bob behind the bar. Customers order drinks.
+// Tick the right ingredients (Enter adds or takes away one), then choose
+// Mix it, and pick how to mix: shake, stir, build in the glass, or blend.
+// Right ingredients and the right method earn points and tips; wrong ones
+// cost points. A shift is 5 orders, each with its own timer.
+// The Recipe Book teaches every drink first.
+
+class Cocktail {
+	string name;
+	string[] parts;
+	string method;   // shake, stir, build, blend
+	string note;
+}
+
+Cocktail@[] g_cocktails;
+string[] g_ingredients;
+
+void cocktail(const string&in name, const string&in parts, const string&in method, const string&in note) {
+	Cocktail c;
+	c.name = name;
+	c.parts = parts.split("|");
+	c.method = method;
+	c.note = note;
+	g_cocktails.insert_last(c);
+	for (uint i = 0; i < c.parts.length(); i++) if (g_ingredients.find(c.parts[i]) < 0) g_ingredients.insert_last(c.parts[i]);
+}
+
+void load_cocktails() {
+	g_cocktails.resize(0);
+	g_ingredients.resize(0);
+	cocktail("Margarita", "Tequila|Triple sec|Lime juice", "shake", "Serve in a glass with a salt rim.");
+	cocktail("Mojito", "White rum|Lime juice|Simple syrup|Mint leaves|Soda water", "build", "Gently press the mint with the lime and syrup, add rum and ice, top with soda.");
+	cocktail("Old Fashioned", "Bourbon|Sugar|Angostura bitters|Orange peel", "stir", "Stir over a big ice cube in a short glass.");
+	cocktail("Martini", "Gin|Dry vermouth", "stir", "Stirred, strained, with an olive or a lemon twist.");
+	cocktail("Manhattan", "Rye whiskey|Sweet vermouth|Angostura bitters", "stir", "Stirred and strained, with a cherry.");
+	cocktail("Cosmopolitan", "Vodka|Triple sec|Lime juice|Cranberry juice", "shake", "Shaken and strained into a martini glass.");
+	cocktail("Daiquiri", "White rum|Lime juice|Simple syrup", "shake", "The real one is shaken, not frozen.");
+	cocktail("Moscow Mule", "Vodka|Ginger beer|Lime juice", "build", "Built over ice in a copper mug.");
+	cocktail("Negroni", "Gin|Campari|Sweet vermouth", "stir", "Equal parts, stirred, with an orange peel.");
+	cocktail("Pina Colada", "White rum|Pineapple juice|Coconut cream", "blend", "Blended with ice until smooth.");
+	cocktail("Whiskey Sour", "Bourbon|Lemon juice|Simple syrup", "shake", "Some bars add egg white for foam.");
+	cocktail("Screwdriver", "Vodka|Orange juice", "build", "Built over ice in a tall glass.");
+	cocktail("Cuba Libre", "White rum|Cola|Lime juice", "build", "A rum and cola with lime.");
+	cocktail("Tom Collins", "Gin|Lemon juice|Simple syrup|Soda water", "build", "Tall, fizzy and refreshing.");
+	cocktail("Bloody Mary", "Vodka|Tomato juice|Lemon juice|Worcestershire sauce|Hot sauce", "build", "Rolled gently between glasses or stirred, with a celery stick.");
+	cocktail("Tequila Sunrise", "Tequila|Orange juice|Grenadine", "build", "Pour the grenadine last, so it sinks like a sunrise.");
+	cocktail("Sex on the Beach", "Vodka|Peach schnapps|Orange juice|Cranberry juice", "build", "Sweet, fruity, and a little sandy in all the wrong places.");
+	cocktail("Mai Tai", "Aged rum|Lime juice|Triple sec|Orgeat syrup", "shake", "Orgeat is an almond syrup.");
+	cocktail("Gimlet", "Gin|Lime juice|Simple syrup", "shake", "Shaken and strained.");
+	cocktail("Paloma", "Tequila|Grapefruit soda|Lime juice", "build", "Mexico's favorite tequila highball.");
+	cocktail("Aperol Spritz", "Aperol|Prosecco|Soda water", "build", "Built in a wine glass over ice, with an orange slice.");
+	cocktail("White Russian", "Vodka|Coffee liqueur|Cream", "build", "Pour the cream on top.");
+	cocktail("Mimosa", "Prosecco|Orange juice", "build", "Brunch's best friend.");
+	cocktail("Espresso Martini", "Vodka|Coffee liqueur|Espresso|Simple syrup", "shake", "Shake hard for a foamy top.");
+	cocktail("Lemon Drop", "Vodka|Triple sec|Lemon juice|Simple syrup", "shake", "Served in a sugar rimmed glass.");
+	cocktail("Kamikaze", "Vodka|Triple sec|Lime juice", "shake", "Often served as a shot.");
+	cocktail("Slippery Nipple", "Sambuca|Irish cream", "build", "A layered shot: sambuca first, then float the Irish cream on top.");
+	cocktail("Blow Job Shot", "Amaretto|Irish cream|Whipped cream", "build", "Layered, topped with whipped cream, and drunk with no hands.");
+	cocktail("Screaming Orgasm", "Vodka|Amaretto|Irish cream|Coffee liqueur", "shake", "Creamy, sweet, and loud.");
+	cocktail("Fuzzy Navel", "Peach schnapps|Orange juice", "build", "Simple and peachy.");
+	cocktail("Woo Woo", "Vodka|Peach schnapps|Cranberry juice", "build", "Say it like you mean it.");
+	cocktail("Long Island Iced Tea", "Vodka|Gin|White rum|Tequila|Triple sec|Lemon juice|Cola", "build", "No tea at all, and very strong.");
+}
+
+string method_name(const string&in m) {
+	if (m == "shake") return "Shake it with ice";
+	if (m == "stir") return "Stir it with ice";
+	if (m == "blend") return "Blend it with ice";
+	return "Build it in the glass";
+}
+
+string recipe_text(Cocktail@ c) {
+	string s = c.name + ": ";
+	for (uint i = 0; i < c.parts.length(); i++) s += c.parts[i] + (i + 1 < c.parts.length() ? ", " : ". ");
+	return s + method_name(c.method) + ". " + c.note;
+}
+
+void recipe_book() {
+	string[] lines;
+	for (uint i = 0; i < g_cocktails.length(); i++) lines.insert_last(recipe_text(g_cocktails[i]));
+	sfx("brewmaster");
+	read_list("Bob's Recipe Book, " + g_cocktails.length() + " drinks.", lines);
+}
+
+string[] customers = {"A woman in a sparkly dress winks and says", "A sweaty guy in a tank top shouts", "A bachelorette with a tiara giggles", "A silver fox in a suit says smoothly", "A tipsy grandma slaps the bar and says", "A couple who can't keep their hands off each other say", "A tired nurse fresh off a double shift sighs", "A guy who is definitely on a first date whispers"};
+
+// One order. Returns the points earned, or -1 if stopped.
+int serve_order(Cocktail@ c, int order_no, int time_ms) {
+	string[] opts = c.parts;
+	string[] others = g_ingredients;
+	shuffle_strings(others);
+	int extra = 0;
+	for (uint i = 0; i < others.length() && extra < 6; i++) {
+		if (opts.find(others[i]) < 0) {
+			opts.insert_last(others[i]);
+			extra++;
+		}
+	}
+	shuffle_strings(opts);
+	string[] shown = opts;
+	shown.insert_last("Mix it");
+	bool[] marks;
+	marks.resize(shown.length());
+	g_pic.marked = marks;
+	g_pic.card = "Order " + order_no + ": " + c.name;
+	string order_text = pick(customers) + ": One " + c.name + ", please! Tick the ingredients, then choose Mix it. You have " + (time_ms / 1000) + " seconds.";
+	sfx("clink");
+	bob(order_text);
+	game_wait(900, true);
+	uint64 began = ticks();
+	int focus = -1;
+	bool first = true;
+	while (true) {
+		int left = time_ms - int(ticks() - began);
+		if (left <= 0) {
+			sfx("time_up");
+			bob("Too slow! The customer walked off to the bar next door.");
+			game_wait(2000, true);
+			return 0;
+		}
+		int k = choose(first ? "Ingredients for a " + c.name + "." : "", shown, left, "plain", focus, first);
+		first = false;
+		if (k == CHOOSE_STOPPED) return -1;
+		if (k == CHOOSE_TIME_UP) continue;
+		focus = k;
+		if (k == int(shown.length()) - 1) break;
+		g_pic.marked[k] = !g_pic.marked[k];
+		sfx(g_pic.marked[k] ? "pour" : "card_flip");
+		say((g_pic.marked[k] ? "Added " : "Took out ") + shown[k], true);
+	}
+	string[] methods = {"Shake it with ice", "Stir it with ice", "Build it in the glass", "Blend it with ice"};
+	string[] mids = {"shake", "stir", "build", "blend"};
+	bool[] ticked_list = g_pic.marked;
+	g_pic.marked.resize(0);
+	int m = choose("How do you mix the " + c.name + "?", methods, 0, "bob");
+	if (m < 0) return -1;
+	sfx(mids[m] == "shake" ? "shake" : (mids[m] == "blend" ? "bubble" : "pour"));
+	game_wait(1100);
+	int right_parts = 0;
+	int wrong_parts = 0;
+	string missing = "";
+	string extra_s = "";
+	for (uint i = 0; i < opts.length(); i++) {
+		bool in_recipe = c.parts.find(opts[i]) >= 0;
+		bool ticked = i < ticked_list.length() && ticked_list[i];
+		if (in_recipe && ticked) right_parts++;
+		else if (in_recipe) missing += opts[i] + ", ";
+		else if (ticked) {
+			wrong_parts++;
+			extra_s += opts[i] + ", ";
+		}
+	}
+	int points = right_parts * 10 - wrong_parts * 5 + (mids[m] == c.method ? 10 : 0);
+	bool perfect = right_parts == int(c.parts.length()) && wrong_parts == 0 && mids[m] == c.method;
+	if (perfect) {
+		points += 15;
+		award("bar_perfect");
+	}
+	if (points < 0) points = 0;
+	string msg;
+	if (perfect) {
+		sfx("applause");
+		msg = "Perfect " + c.name + "! The customer moans with pleasure and leaves a big tip. " + points + " points.";
+	} else {
+		sfx(points > 20 ? "right" : "buzzer");
+		msg = (points > 20 ? "Not bad. " : "Yikes. The customer makes a face. ") + points + " points.";
+		if (!missing.empty()) msg += " You forgot: " + missing.substr(0, missing.length() - 2) + ".";
+		if (!extra_s.empty()) msg += " This doesn't belong: " + extra_s.substr(0, extra_s.length() - 2) + ".";
+		if (mids[m] != c.method) msg += " It should be: " + method_name(c.method) + ".";
+	}
+	g_pic.choices.resize(0);
+	g_pic.lines = {msg};
+	bob(msg);
+	if (!wait_enter(msg)) return -1;
+	return points;
+}
+
+void bartender_shift() {
+	g_pic.reset("Bartender Rush", 0x00897B);
+	g_game_stopped = false;
+	sfx("game_start");
+	string start = "Bartender Rush! Five thirsty customers. Make each drink right, and fast." + go_on_hint();
+	bob(start);
+	if (!wait_enter(start)) return;
+	int[]@ order = deck_order(g_cocktails.length());
+	int total = 0;
+	for (int i = 0; i < 5; i++) {
+		g_status = "Order " + (i + 1) + " of 5. " + total + " points.";
+		g_pic.lines = {g_status};
+		Cocktail@ c = g_cocktails[order[i]];
+		int p = serve_order(c, i + 1, 45000 + 6000 * int(c.parts.length()));
+		if (p < 0) {
+			g_pic.active = false;
+			return;
+		}
+		total += p;
+	}
+	int best = get_saved("bar_best");
+	if (total > best) set_saved("bar_best", total);
+	set_saved("tokens", tokens() + total / 2);
+	count_up("bar_shift");
+	award("bar_shift");
+	if (total >= 250) award("bar_hired");
+	save_progress();
+	g_pic.card = "Shift over: " + total + " points";
+	g_pic.lines.resize(0);
+	sfx(total > best ? "new_best" : "clink");
+	string msg = "Last call! Your shift is over. " + total + " points. " + (total > best ? (best > 0 ? "A new best! Your old best was " + best + "." : "") : "Your best is " + best + ".");
+	if (total >= 250) msg += " Bob says: You're hired. Full time. With benefits.";
+	else if (total >= 150) msg += " Bob says: Solid shift. Have one on the house.";
+	else msg += " Bob says: Study the Recipe Book, rookie.";
+	msg += " Your tips: " + (total / 2) + " tokens. You have " + tokens_text() + ".";
+	bob(msg);
+	wait_enter(msg);
+	say_announcements();
+	g_pic.active = false;
+	g_status = "";
+}
+
+void bartender_menu() {
+	while (true) {
+		int best = get_saved("bar_best");
+		menu@ m = make_menu("Bartender Rush." + nav_hint());
+		m.add_item("Start a shift: 5 orders" + (best > 0 ? ", best " + best + " points" : ""), "shift");
+		m.add_item("Recipe Book: " + g_cocktails.length() + " drinks", "book");
+		m.add_item("How to play", "how");
+		m.add_item("Go back", "back");
+		string c = run_menu(m);
+		if (c == "" || c == "back") return;
+		if (c == "shift") bartender_shift();
+		else if (c == "book") recipe_book();
+		else if (c == "how") read_list("How to play Bartender Rush.", {
+			"A customer orders a drink. You see and hear a list of ingredients.",
+			"Move through them with Up and Down. Enter adds an ingredient, or takes it out again. Ticked ones have an x on the screen.",
+			"When you have everything, choose Mix it, at the end of the list. Then choose how to mix: shake, stir, build in the glass, or blend.",
+			"10 points for each right ingredient, minus 5 for each wrong one, 10 for the right method, and 15 more for a perfect drink.",
+			"Each order has a timer. A tick plays 3 seconds before time runs out.",
+			"Read the Recipe Book first to learn all the drinks. Please drink responsibly in real life."
+		});
+	}
+}
