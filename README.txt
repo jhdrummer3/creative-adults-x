@@ -17,8 +17,8 @@ WHAT IS INSIDE
 
 All of these are in one app:
 
-Dirty Blanks: an original fill-in-the-blank party card game with 90 question cards
-and 245 very naughty answer cards. One player judges each round. Everyone else plays
+Dirty Blanks: an original fill-in-the-blank party card game with 120 question cards
+and 345 very naughty answer cards. One player judges each round. Everyone else plays
 their filthiest answer card, and the judge picks the winner. Pass one computer or
 phone around, play against computer players, or both. With a keyboard you can also
 write your own answer card. Quick Laughs fills in random cards just for fun.
